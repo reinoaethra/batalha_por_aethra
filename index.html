@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11100d">
+  <meta name="description" content="Batalha por Aethra — RPG cooperativo de fantasia com Mestre Virtual.">
+  <title>Batalha por Aethra</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css?v=1.0.0">
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Batalha por Aethra - início">
+      <span class="brand-mark">✦</span>
+      <span><strong>BATALHA POR AETHRA</strong><small>UMA COMPANHIA · UM DESTINO</small></span>
+    </a>
+    <div class="topbar-actions">
+      <span id="connection-state" class="connection-pill"><i></i><span>Não conectado</span></span>
+      <button class="icon-button" data-action="settings" aria-label="Configurações" title="Configurações">⚙</button>
+      <button id="top-account" class="button button-outline button-small" data-action="auth-login">Entrar</button>
+    </div>
+  </header>
+
+  <main id="app" class="app-shell" aria-live="polite">
+    <section class="loading-view"><span class="loading-sigil">✦</span><p>Preparando os caminhos de Aethra…</p></section>
+  </main>
+
+  <div id="modal-root" class="modal-root" aria-live="assertive"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <footer class="site-footer"><span> BATALHA POR AETHRA · v1.0.0 </span><span>Uma experiência cooperativa em desenvolvimento</span></footer>
+
+  <script type="module" src="./app.js?v=1.0.0"></script>
+</body>
+</html>
