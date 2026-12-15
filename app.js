@@ -1,7 +1,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-// Batalha por Aethra v1.1.0 — fichas, atributos e testes D20.
+// Batalha por Aethra v1.3.0 — Mestre Virtual, escolhas narrativas e missões compartilhadas.
 import { ATTRIBUTE_DEFS, ATTRIBUTE_KEYS, ATTRIBUTE_BUDGET, ATTRIBUTE_MIN, ATTRIBUTE_MAX, CLASS_OPTIONS, ANCESTRIES, SKILLS, PROFICIENCY_BONUS, modifier, formatModifier, validateAttributes, deriveStats, rollD20 } from './assets/js/character-rules.js';
+import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus } from './assets/js/adventure-rules.js';
+import { availableStoryOptions } from './assets/js/narrative-rules.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
@@ -24,7 +26,10 @@ const state = {
   channel: null,
   busy: false,
   characterDraft: null,
-  rollDraft: null
+  rollDraft: null,
+  adventureContext: null,
+  storyStatus: null,
+  storyError: null
 };
 
 function esc(value = '') {
@@ -158,7 +163,7 @@ function createCharacterModal(characterId = null) {
   openModal(`
     <div class="modal-kicker">Registro de aventureiro · ${existing ? 'Editar ficha' : 'Nova ficha'}</div>
     <h2>${existing ? 'Reescrever sua lenda' : 'Criar personagem'}</h2>
-    <p class="modal-description">Defina a identidade do aventureiro, escolha uma classe e distribua 12 pontos entre os seis atributos. A ficha calcula automaticamente seus recursos iniciais.</p>
+    <p class="modal-description">Defina a identidade do aventureiro, escolha uma classe e distribua 12 pontos entre os seis atributos. A classe só pode ser alterada no nível 1, antes de ganhar XP e de entrar em uma campanha.</p>
     <form id="character-form" data-form="character" class="form-stack character-builder">
       <input type="hidden" name="character_id" value="${esc(existing?.id || '')}">
       <input type="hidden" name="class_key" id="character-class-key" value="${esc(selectedClass.id)}">
@@ -226,7 +231,38 @@ function updateCharacterBuilder() {
   if (saveButton) saveButton.disabled = !validateAttributes(draft.attributes).valid;
 }
 
-function characterSheetModal(characterId) {
+async function getCharacterAdventureData(characterId) {
+  const [progressResult, inventoryResult, abilityResult, itemCatalogResult, abilityCatalogResult] = await Promise.all([
+    state.client.from('character_progression_v12').select('xp_total,gold,hp_current,resource_current,talent_points,updated_at').eq('character_id', characterId).single(),
+    state.client.from('character_item_inventory_v12').select('id,item_key,slot_key,quantity,is_equipped,acquired_at').eq('character_id', characterId).order('acquired_at', { ascending: true }),
+    state.client.from('character_ability_unlocks_v12').select('ability_key,unlocked_at').eq('character_id', characterId),
+    state.client.from('character_item_catalog_v12').select('item_key,name,description,item_type,rarity,slot_key,cost,sell_value,attack_bonus,armor_bonus,attribute_bonus,heal_amount,resource_restore,class_key,active').eq('active', true),
+    state.client.from('character_ability_catalog_v12').select('ability_key,class_key,name,description,ability_type,level_required,point_cost,resource_cost,cooldown,effect').eq('active', true)
+  ]);
+  const failed = [progressResult, inventoryResult, abilityResult, itemCatalogResult, abilityCatalogResult].find(result => result.error);
+  if (failed) throw new Error(failed.error.message || 'Não foi possível carregar a progressão. Execute a migração SQL v1.3.0.');
+  const character = state.characters.find(item => item.id === characterId);
+  const itemCatalog = itemCatalogResult.data || [];
+  const inventory = inventoryResult.data || [];
+  return {
+    progress: progressResult.data,
+    inventory,
+    unlocked: abilityResult.data || [],
+    itemCatalog,
+    abilityCatalog: (abilityCatalogResult.data || []).filter(item => item.class_key === character?.class_key),
+    loadout: summarizeLoadout(inventory, itemCatalog)
+  };
+}
+
+async function refreshCharacter(characterId) {
+  const result = await state.client.from('characters').select('*').eq('id', characterId).single();
+  if (result.error) throw result.error;
+  const index = state.characters.findIndex(item => item.id === characterId);
+  if (index >= 0) state.characters[index] = result.data;
+  return result.data;
+}
+
+async function characterSheetModal(characterId) {
   const character = state.characters.find(item => item.id === characterId);
   if (!character) return showToast('Personagem não encontrado.', 'error');
   const characterClass = CLASS_OPTIONS.find(item => item.id === character.class_key) || CLASS_OPTIONS[0];
@@ -234,18 +270,79 @@ function characterSheetModal(characterId) {
   const stats = deriveStats(character.class_key, attrs);
   const ancestry = ANCESTRIES.find(item => item.id === character.ancestry_key)?.name || 'Humano';
   const saves = characterClass.saves.map(key => ATTRIBUTE_DEFS.find(def => def.key === key)?.short || key).join(' · ');
+  let adventure = null;
+  try { adventure = await getCharacterAdventureData(characterId); } catch (error) { console.warn('Progressão v1.2 indisponível:', error); }
+  const hpMax = Number(character.derived_stats?.hp_max || stats.hp_max);
+  const hpCurrent = Number(adventure?.progress.hp_current ?? character.derived_stats?.hp_current ?? hpMax);
+  const resourceMax = Number(character.derived_stats?.resource_max || stats.resource_max);
+  const resourceCurrent = Number(adventure?.progress.resource_current ?? character.derived_stats?.resource_current ?? resourceMax);
+  const defense = stats.armor_class + Number(adventure?.loadout.armorBonus || 0);
+  const xp = adventure ? xpProgress(adventure.progress.xp_total) : null;
   openModal(`
     <div class="modal-kicker">Ficha de aventureiro · Nível ${Number(character.level || 1)}</div>
     <div class="sheet-identity"><img src="${portraitFor(character.class_key)}" alt="Retrato de ${esc(character.name)}"><div><h2>${esc(character.name)}</h2><p>${esc(characterClass.name)} · ${esc(ancestry)}</p><small>${esc(character.origin || 'Uma nova história começa em Aethra.')}</small></div></div>
-    <div class="sheet-resource-grid"><div><small>VIDA</small><strong>${stats.hp_current}/${stats.hp_max}</strong></div><div><small>DEFESA</small><strong>${stats.armor_class}</strong></div><div><small>${esc(stats.resource_name.toUpperCase())}</small><strong>${stats.resource_current}/${stats.resource_max}</strong></div><div><small>INICIATIVA</small><strong>${formatModifier(stats.initiative)}</strong></div></div>
+    <div class="sheet-resource-grid"><div><small>VIDA</small><strong>${hpCurrent}/${hpMax}</strong></div><div><small>DEFESA</small><strong>${defense}</strong>${adventure?.loadout.armorBonus ? `<small>+${adventure.loadout.armorBonus} do equipamento</small>` : ''}</div><div><small>${esc(stats.resource_name.toUpperCase())}</small><strong>${resourceCurrent}/${resourceMax}</strong></div><div><small>INICIATIVA</small><strong>${formatModifier(stats.initiative)}</strong></div></div>
+    ${adventure ? `<div class="sheet-progression-brief"><div class="sheet-progression-line"><strong>Nível ${xp.level}</strong><span>${formatXp(adventure.progress.xp_total)} XP · ${formatXp(adventure.progress.gold)} moedas de ouro</span></div><div class="xp-track"><span style="width:${xp.progress}%"></span></div><small>${xp.level >= 50 ? 'Nível máximo alcançado' : `${formatXp(xp.xpToNext)} XP para o próximo nível`} · ${adventure.progress.talent_points} ponto(s) de talento</small><small>Equipamento: ataque +${adventure.loadout.attackBonus} · defesa +${adventure.loadout.armorBonus} · ${adventure.inventory.length} item(ns)</small></div>` : '<div class="notice error">Progressão v1.2 indisponível. Execute supabase/migration-v1.3.0.sql para habilitar XP e equipamentos.</div>'}
     <div class="builder-section-heading"><div><strong>Atributos</strong><small>Bônus aplicados aos testes D20</small></div><span class="tag">Proficiência +${PROFICIENCY_BONUS}</span></div>
-    <div class="sheet-attribute-grid">${ATTRIBUTE_DEFS.map(def => `<button class="sheet-attribute" type="button" data-action="roll-check" data-id="${character.id}" data-attribute="${def.key}"><small>${def.short}</small><strong>${attrs[def.key]}</strong><span>${formatModifier(modifier(attrs[def.key]))}</span></button>`).join('')}</div>
+    <div class="sheet-attribute-grid">${ATTRIBUTE_DEFS.map(def => `<button class="sheet-attribute" type="button" data-action="roll-check" data-id="${character.id}" data-attribute="${def.key}"><small>${def.short}</small><strong>${attrs[def.key]}</strong><span>${formatModifier(modifier(attrs[def.key]) + Number(adventure?.loadout.attributeBonus?.[def.key] || 0))}</span></button>`).join('')}</div>
     <div class="sheet-details"><div><small>TESTES DE RESISTÊNCIA</small><strong>${esc(saves)}</strong></div><div><small>HABILIDADES DA CLASSE</small><strong>${characterClass.skills.map(key => SKILLS.find(skill => skill.id === key)?.name || key).join(', ')}</strong></div><div><small>TRAÇO DE CLASSE</small><strong>${esc(characterClass.feature)} — ${esc(characterClass.featureDesc)}</strong></div><div><small>PASSADO</small><strong>${esc(character.background || 'Ainda não registrado.')}</strong></div></div>
     <section class="sheet-history"><div class="builder-section-heading"><div><strong>Histórico recente</strong><small>Últimas rolagens desta ficha</small></div></div><div id="character-roll-history" class="roll-history-list"><span>Carregando histórico…</span></div></section>
-    <div class="notice">Toque em um atributo para realizar um teste D20. Os resultados desta versão ficam registrados no histórico pessoal da ficha. Os testes compartilhados dentro da campanha serão integrados ao Mestre Virtual nas próximas etapas.</div>
-    <div class="modal-actions"><button class="button button-outline" type="button" data-action="edit-character" data-id="${character.id}">Editar ficha</button><button class="button button-primary" type="button" data-action="roll-check" data-id="${character.id}" data-attribute="forca">Rolar D20</button></div>
+    <div class="modal-actions modal-actions-wrap"><button class="button button-outline" type="button" data-action="edit-character" data-id="${character.id}">Editar ficha</button><button class="button button-outline" type="button" data-action="character-adventure" data-id="${character.id}">Habilidades e inventário</button><button class="button button-primary" type="button" data-action="roll-check" data-id="${character.id}" data-attribute="forca">Rolar D20</button></div>
   `, true);
   void loadCharacterRollHistory(characterId);
+}
+
+async function characterAdventureModal(characterId, tab = 'abilities') {
+  const character = state.characters.find(item => item.id === characterId);
+  if (!character) return showToast('Personagem não encontrado.', 'error');
+  state.adventureContext = { characterId, tab };
+  openModal('<div class="modal-kicker">Registro do aventureiro</div><h2>Preparando seu legado…</h2><p class="modal-description">Carregando progressão, habilidades e inventário.</p>', true);
+  let data;
+  try { data = await getCharacterAdventureData(characterId); }
+  catch (error) {
+    openModal(`<div class="modal-kicker">Atualização necessária</div><h2>Progressão indisponível</h2><div class="notice error">${esc(error.message)}<br>Execute <code>supabase/migration-v1.3.0.sql</code> no Supabase e recarregue.</div>`, true);
+    return;
+  }
+  const xp = xpProgress(data.progress.xp_total);
+  const unlockedSet = new Set(data.unlocked.map(item => item.ability_key));
+  const ownedSet = new Set(data.inventory.map(item => item.item_key));
+  const tabButtons = `<div class="adventure-tabs"><button type="button" data-action="adventure-tab" data-tab="abilities" data-id="${characterId}" class="${tab === 'abilities' ? 'active' : ''}">Habilidades</button><button type="button" data-action="adventure-tab" data-tab="inventory" data-id="${characterId}" class="${tab === 'inventory' ? 'active' : ''}">Inventário e loja</button></div>`;
+  let body = '';
+  if (tab === 'abilities') {
+    const cards = data.abilityCatalog.sort((a,b) => a.level_required-b.level_required || a.name.localeCompare(b.name)).map(item => {
+      const unlocked = unlockedSet.has(item.ability_key);
+      const available = Number(character.level) >= item.level_required && Number(data.progress.talent_points) >= item.point_cost && !unlocked;
+      const type = ({ passive:'Passiva', active:'Ativa', spell:'Magia', support:'Suporte' })[item.ability_type] || item.ability_type;
+      return `<article class="ability-card ${unlocked ? 'unlocked' : ''}"><div class="ability-card-top"><span class="tag">${type}</span><span class="ability-level">Nível ${item.level_required}</span></div><h3>${esc(item.name)}</h3><p>${esc(item.description)}</p><div class="ability-meta"><span>${item.point_cost ? `${item.point_cost} ponto(s)` : 'Habilidade inicial'}</span><span>${item.resource_cost} ${esc(character.derived_stats?.resource_name || 'recurso')}</span><span>${esc(item.cooldown)}</span></div>${unlocked ? '<span class="ability-unlocked">✓ Desbloqueada</span>' : available ? `<button class="button button-primary button-small" type="button" data-action="unlock-ability" data-id="${characterId}" data-ability="${item.ability_key}">Desbloquear</button>` : `<small class="ability-locked">${Number(character.level)<item.level_required ? `Requer nível ${item.level_required}` : `Requer ${item.point_cost} ponto(s) de talento`}</small>`}</article>`;
+    }).join('');
+    body = `<div class="progression-banner"><div><span class="eyebrow">Progressão da classe</span><h3>${esc(className(character.class_key))} · Nível ${xp.level}</h3><p>${formatXp(data.progress.xp_total)} XP acumulados · ${data.progress.talent_points} ponto(s) disponíveis</p></div><strong>${xp.level}/50</strong><div class="xp-track"><span style="width:${xp.progress}%"></span></div><small>${xp.level >= 50 ? 'Você alcançou o nível máximo.' : `${formatXp(xp.xpToNext)} XP para o nível ${xp.level+1}.`}</small></div><div class="adventure-section-title"><div><h3>Árvore de habilidades</h3><p>Escolha como desenvolver seu estilo de aventura. As habilidades desbloqueadas serão utilizadas pelo futuro motor de combate.</p></div></div><div class="ability-grid">${cards}</div>`;
+  } else {
+    const itemMap = new Map(data.itemCatalog.map(item => [item.item_key,item]));
+    const rows = data.inventory.map(inv => ({ ...inv, item: itemMap.get(inv.item_key) })).filter(row => row.item);
+    const inventoryCards = rows.length ? rows.map(row => {
+      const item = row.item;
+      const actions = [
+        item.slot_key ? `<button class="button ${row.is_equipped ? 'button-outline' : 'button-primary'} button-small" data-action="toggle-equipment" data-id="${characterId}" data-inventory="${row.id}" data-equipped="${row.is_equipped ? 'false' : 'true'}">${row.is_equipped ? 'Desequipar' : 'Equipar'}</button>` : '',
+        item.item_type === 'consumable' ? `<button class="button button-outline button-small" data-action="use-consumable" data-id="${characterId}" data-inventory="${row.id}">Usar</button>` : '',
+        !row.is_equipped && item.sell_value > 0 ? `<button class="button button-quiet button-small" data-action="sell-item" data-id="${characterId}" data-inventory="${row.id}">Vender · ${item.sell_value} moedas</button>` : ''
+      ].filter(Boolean).join('');
+      return `<article class="inventory-card"><div class="inventory-card-icon">${({weapon:'⚔',armor:'🛡',accessory:'✧',consumable:'⚗',material:'◈',quest:'✦'})[item.item_type] || '◇'}</div><div class="inventory-card-main"><div class="inventory-card-heading"><strong>${esc(item.name)}</strong><span class="rarity rarity-${item.rarity}">${({common:'Comum',uncommon:'Incomum',rare:'Raro',epic:'Épico',legendary:'Lendário'})[item.rarity] || item.rarity}</span></div><p>${esc(item.description)}</p><small>${row.quantity > 1 ? `Quantidade: ${row.quantity} · ` : ''}${row.is_equipped ? 'Equipado' : item.item_type === 'consumable' ? 'Consumível' : item.slot_key ? 'Não equipado' : 'Item guardado'}</small><div class="inventory-card-actions">${actions}</div></div></article>`;
+    }).join('') : '<div class="empty-state">O inventário está vazio.</div>';
+    const buyOptions = data.itemCatalog.filter(item => item.item_type !== 'quest' && (!item.class_key || item.class_key === character.class_key) && (item.slot_key === null || !ownedSet.has(item.item_key))).sort((a,b) => a.cost-b.cost).map(item => `<option value="${item.item_key}">${esc(item.name)} · ${item.cost} moedas${item.slot_key ? ' · equipamento' : ''}</option>`).join('');
+    body = `<div class="inventory-summary"><div><small>MOEDAS</small><strong>${formatXp(data.progress.gold)} <span>ouro</span></strong></div><div><small>ITENS</small><strong>${rows.reduce((sum,row)=>sum+row.quantity,0)}</strong></div><div><small>ATAQUE</small><strong>+${data.loadout.attackBonus}</strong></div><div><small>DEFESA</small><strong>+${data.loadout.armorBonus}</strong></div></div><div class="adventure-section-title"><div><h3>Seus pertences</h3><p>Equipe uma arma, uma armadura e um acessório. Equipamentos alteram os bônus exibidos na ficha e nos testes D20.</p></div></div><div class="inventory-list">${inventoryCards}</div><form class="shop-buy-form" data-form="buy-item"><input type="hidden" name="character_id" value="${characterId}"><div class="field"><label for="shop-item">MERCADORIA DISPONÍVEL</label><select id="shop-item" name="item_key" required>${buyOptions || '<option value="">Nenhum item disponível</option>'}</select></div><div class="shop-buy-controls"><div class="field"><label for="shop-quantity">QUANTIDADE</label><input id="shop-quantity" name="quantity" type="number" min="1" max="20" value="1" required></div><button class="button button-primary" type="submit" ${buyOptions ? '' : 'disabled'}>Comprar item</button></div><small>Os valores e a disponibilidade são validados pelo banco. A loja completa com mercadores por localização será desenvolvida na etapa de comércio.</small></form>`;
+  }
+  const footer = '<small class="adventure-footnote">O anfitrião concede XP aos integrantes pela sala da campanha após encontros e missões.</small>'; 
+  openModal(`<div class="modal-kicker">${esc(character.name)} · Nível ${xp.level}</div><h2>Desenvolvimento do aventureiro</h2>${tabButtons}<div class="adventure-resource-strip"><span>${formatXp(data.progress.xp_total)} XP</span><span>${data.progress.talent_points} talento(s)</span><span>${formatXp(data.progress.gold)} moedas</span></div>${body}<div class="modal-actions modal-actions-wrap"><button class="button button-quiet" data-action="back-character-sheet" data-id="${characterId}">Voltar à ficha</button>${footer}</div>`, true);
+}
+
+function openXpAwardModal(characterId) {
+  const member = state.members.find(item => item.character_id === characterId);
+  const character = state.characters.find(item => item.id === characterId) || member?.character_summary;
+  if (!character || !member) return showToast('Personagem não encontrado nesta companhia.', 'error');
+  if (!state.activeCampaign || state.activeCampaign.created_by !== state.user?.id || !['active','paused'].includes(state.activeCampaign.status)) {
+    return showToast('Somente o anfitrião de uma campanha ativa ou pausada pode conceder XP.', 'error');
+  }
+  openModal(`<div class="modal-kicker">Controle do anfitrião</div><h2>Conceder experiência</h2><p class="modal-description">Recompensa para <strong>${esc(character.name || 'Aventureiro')}</strong>. O banco valida sua função de anfitrião e calcula automaticamente o nível e os pontos de talento.</p><form class="form-stack" data-form="xp-award"><input type="hidden" name="character_id" value="${characterId}"><div class="field"><label for="xp-amount">EXPERIÊNCIA A CONCEDER</label><input id="xp-amount" name="amount" type="number" min="1" max="5000" value="50" required></div><div class="field"><label for="xp-reason">MOTIVO / ENCONTRO</label><input id="xp-reason" name="reason" maxlength="120" placeholder="Ex.: Vitória contra os saqueadores"></div><div id="xp-feedback"></div><div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Conceder XP</button></div></form>`, true);
 }
 
 async function loadCharacterRollHistory(characterId) {
@@ -262,17 +359,27 @@ async function loadCharacterRollHistory(characterId) {
   }).join('');
 }
 
-function rollCheckModal(characterId, attributeKey = 'forca') {
+async function rollCheckModal(characterId, attributeKey = 'forca') {
   const character = state.characters.find(item => item.id === characterId);
   if (!character) return showToast('Personagem não encontrado.', 'error');
   const characterClass = CLASS_OPTIONS.find(item => item.id === character.class_key) || CLASS_OPTIONS[0];
   const attrs = validateAttributes(character.attributes).valid ? character.attributes : characterClass.preset;
-  state.rollDraft = { characterId, attributeKey, attributes: attrs, classKey: character.class_key };
+  let loadout = null;
+  try {
+    const invResult = await state.client.from('character_item_inventory_v12').select('item_key,is_equipped').eq('character_id', characterId).eq('is_equipped', true);
+    if (invResult.error) throw invResult.error;
+    const keys = (invResult.data || []).map(row => row.item_key);
+    const catalogResult = keys.length ? await state.client.from('character_item_catalog_v12').select('item_key,attack_bonus,armor_bonus,attribute_bonus').in('item_key', keys) : { data: [], error: null };
+    if (catalogResult.error) throw catalogResult.error;
+    loadout = summarizeLoadout(invResult.data || [], catalogResult.data || []);
+  } catch (error) { console.warn('Bônus de equipamento indisponíveis:', error); }
+  state.rollDraft = { characterId, attributeKey, attributes: attrs, classKey: character.class_key, loadout };
+  const gearBonus = equipmentAttributeBonus(loadout, attributeKey);
   const theme = localStorage.getItem('bpa.dice.theme.v1') || 'ixalan';
   openModal(`
     <div class="modal-kicker">Rolagem de dados · Teste de atributo</div>
     <h2>Realizar teste D20</h2>
-    <p class="modal-description">A rolagem usa o modificador do atributo e, quando aplicável, a proficiência da classe. Um 20 natural é sucesso crítico; um 1 natural é falha crítica.</p>
+    <p class="modal-description">A rolagem usa o modificador do atributo, bônus do equipamento (${gearBonus >= 0 ? '+' : ''}${gearBonus}) e, quando aplicável, a proficiência da classe. Um 20 natural é sucesso crítico; um 1 natural é falha crítica. <span id="roll-gear-bonus">Bônus do equipamento neste atributo: ${formatModifier(gearBonus)}.</span></p>
     <form data-form="roll-check" class="form-stack">
       <input type="hidden" name="character_id" value="${character.id}">
       <div class="form-row"><div class="field"><label for="roll-attribute">ATRIBUTO</label><select id="roll-attribute" name="attribute">${ATTRIBUTE_DEFS.map(def => `<option value="${def.key}" ${def.key === attributeKey ? 'selected' : ''}>${def.label} (${formatModifier(modifier(attrs[def.key]))})</option>`).join('')}</select></div><div class="field"><label for="roll-skill">HABILIDADE (OPCIONAL)</label><select id="roll-skill" name="skill"><option value="">Somente atributo</option>${SKILLS.filter(skill => skill.attribute === attributeKey).map(skill => `<option value="${skill.id}">${skill.name}${characterClass.skills.includes(skill.id) ? ' · Proficiente' : ''}</option>`).join('')}</select></div></div>
@@ -347,8 +454,8 @@ function renderLanding() {
       <article class="feature-card"><div class="feature-icon">✧</div><h3>Mestre Virtual</h3><p>A plataforma apresenta cenas, NPCs, desafios e acontecimentos conforme o estado da campanha.</p></article>
       <article class="feature-card"><div class="feature-icon">⚔</div><h3>Combates táticos</h3><p>Encontros com turnos, dados, miniaturas e comportamentos próprios para cada criatura.</p></article>
     </section>
-    <div class="section-heading"><div><h2>O primeiro passo da jornada</h2><p>Crie sua conta para registrar personagens e campanhas.</p></div><span class="tag">Versão 1.1 · Personagens e dados</span></div>
-    <div class="notice">Agora você pode montar fichas completas, distribuir atributos, consultar recursos derivados e realizar testes D20 com dados tridimensionais. O Mestre Virtual narrativo, votações e combates serão adicionados nas etapas seguintes.</div>
+    <div class="section-heading"><div><h2>O primeiro passo da jornada</h2><p>Crie sua conta para registrar personagens e campanhas.</p></div><span class="tag">Versão 1.3 · Mestre Virtual</span></div>
+    <div class="notice">Agora você pode criar personagens, evoluir habilidades e equipamentos e iniciar o primeiro capítulo conduzido pelo Mestre Virtual, com votações, consequências e missões compartilhadas. Exploração e combate tático serão adicionados nas próximas etapas.</div>
   `;
 }
 function renderDashboard() {
@@ -389,6 +496,56 @@ function renderDashboard() {
   `;
 }
 
+function missionStatusLabel(status) {
+  return ({ available: 'Disponível', active: 'Em andamento', completed: 'Concluída', failed: 'Falhou' })[status] || 'Disponível';
+}
+
+function renderStoryPanel() {
+  const campaign = state.activeCampaign;
+  if (!campaign) return '';
+  const isHost = campaign.created_by === state.user.id;
+  const canAct = campaign.status === 'active';
+  if (state.storyError) {
+    return `<section class="panel story-panel"><div class="panel-title"><div><div class="eyebrow">Mestre Virtual</div><h2>A narrativa aguarda configuração</h2></div><span class="tag">v1.3.0</span></div><div class="notice error">Não foi possível carregar o módulo narrativo. Execute <code>supabase/migration-v1.3.0.sql</code> no banco Batalha por Aethra e recarregue a sala.</div></section>`;
+  }
+  const status = state.storyStatus || { started: false };
+  if (!status.started) {
+    return `<section class="panel story-panel"><div class="panel-title"><div><div class="eyebrow">Mestre Virtual</div><h2>A jornada ainda não começou</h2><small>Capítulos preparados, escolhas com consequências e continuidade automática.</small></div><span class="tag">Narrativa preparada</span></div><p class="story-intro">A plataforma conduzirá a história com cenas previamente estruturadas. Cada integrante poderá votar nas decisões da companhia; a opção mais votada definirá o próximo acontecimento.</p>${isHost ? `<button class="button button-primary" data-action="start-story" ${canAct ? '' : 'disabled'}>✦ Iniciar Mestre Virtual</button>` : '<div class="notice">Aguardando o anfitrião iniciar a jornada narrativa.</div>'}</section>`;
+  }
+  const narrative = status.narrative || {};
+  const node = status.node || {};
+  const stage = narrative.stage || 'scene';
+  const votes = status.vote_counts || {};
+  const voteCount = Number(status.vote_count || 0);
+  const memberCount = Number(status.member_count || state.members.length || 0);
+  const tieOptions = Array.isArray(narrative.tie_options) ? narrative.tie_options : [];
+  const rawOptions = Array.isArray(node.options) ? node.options : [];
+  const options = availableStoryOptions(rawOptions, stage, tieOptions);
+  const missions = Object.entries(narrative.missions || {}).map(([key, value]) => ({ key, ...value }));
+  const storyOptions = options.map(option => {
+    const count = Number(votes[option.key] || 0);
+    const selected = status.my_vote === option.key;
+    const canVote = stage === 'voting' || stage === 'tie_break';
+    const action = stage === 'host_tiebreak' ? 'story-host-tie' : 'story-vote';
+    return `<article class="story-option ${selected ? 'selected' : ''}"><div class="story-option-copy"><strong>${esc(option.label)}</strong><p>${esc(option.description || '')}</p><small>${count} voto(s)</small></div>${canVote ? `<button class="button ${selected ? 'button-outline' : 'button-primary'} button-small" data-action="${action}" data-option-key="${esc(option.key)}" ${canAct ? '' : 'disabled'}>${selected ? 'Seu voto' : 'Votar'}</button>` : stage === 'host_tiebreak' && isHost ? `<button class="button button-primary button-small" data-action="story-host-tie" data-option-key="${esc(option.key)}" ${canAct ? '' : 'disabled'}>Escolher</button>` : ''}</article>`;
+  }).join('');
+  const lastChoice = narrative.last_choice;
+  let stageContent = '';
+  if (stage === 'voting' || stage === 'tie_break') {
+    stageContent = `<div class="story-prompt"><span class="eyebrow">${stage === 'tie_break' ? 'Rodada de desempate' : 'Decisão da companhia'}</span><h3>${esc(node.prompt || 'Qual será a próxima decisão?')}</h3><p>${voteCount} de ${memberCount} voto(s) registrado(s) · ${status.my_vote ? 'Você já votou e pode alterar sua escolha.' : 'Registre seu voto.'}</p></div><div class="story-options">${storyOptions}</div>${isHost ? `<div class="story-host-controls"><button class="button button-primary" data-action="resolve-story-vote" ${canAct && voteCount > 0 ? '' : 'disabled'}>${stage === 'tie_break' ? 'Concluir desempate' : 'Encerrar votação'}</button><small>A votação se resolve automaticamente quando todos votarem; o anfitrião também pode encerrá-la antes.</small></div>` : ''}`;
+  } else if (stage === 'host_tiebreak') {
+    stageContent = `<div class="notice">A votação permaneceu empatada após a rodada de desempate. O anfitrião deverá escolher uma das opções empatadas.</div>${isHost ? `<div class="story-options">${storyOptions}</div>` : '<p class="muted-copy">Aguardando o desempate final do anfitrião.</p>'}`;
+  } else if (stage === 'scene') {
+    stageContent = `<div class="story-scene-copy"><p>${esc(node.narration || '')}</p>${lastChoice ? `<div class="story-outcome"><strong>Consequência da escolha anterior</strong><span>${esc(lastChoice.result_text || '')}</span></div>` : ''}</div>${isHost ? `<div class="story-host-controls"><button class="button button-primary" data-action="advance-story" ${canAct ? '' : 'disabled'}>Continuar a história <span aria-hidden="true">→</span></button><small>Somente o anfitrião avança a cena para todos.</small></div>` : '<div class="notice">A companhia acompanha a cena. O anfitrião continuará a história quando todos estiverem prontos.</div>'}`;
+  } else if (stage === 'chapter_complete') {
+    stageContent = `<div class="story-complete"><div class="feature-icon">✦</div><h3>Capítulo concluído</h3><p>${esc(node.narration || 'O capítulo foi encerrado. O progresso da companhia está salvo.')}</p><span class="tag tag-green">Progresso salvo</span></div>`;
+  }
+  const missionCards = missions.map(mission => `<article class="story-mission"><span class="tag ${mission.status === 'completed' ? 'tag-green' : ''}">${mission.type === 'side' ? 'Secundária' : 'Principal'}</span><strong>${esc(mission.title || mission.key)}</strong><small>${esc(mission.description || '')}</small><span class="mission-status">${missionStatusLabel(mission.status)} · ${Number(mission.progress || 0)} progresso</span></article>`).join('');
+  const eventNames = { story_started: 'A jornada começou', vote_cast: 'Voto registrado', vote_tie: 'Votação empatada', vote_resolved: 'Escolha da companhia definida', tie_resolved: 'Desempate concluído', scene_advanced: 'A narrativa avançou', chapter_completed: 'Capítulo concluído' };
+  const eventList = (status.events || []).slice(0,5).map(item => `<li><span>${esc(eventNames[item.event_type] || 'Acontecimento')}</span><small>${formatDate(item.created_at)}</small></li>`).join('');
+  return `<section class="panel story-panel"><div class="story-panel-heading"><div><div class="eyebrow">Mestre Virtual · ${esc(narrative.chapter_key || '')}</div><h2>${esc(narrative.chapter_title || 'A jornada de Aethra')}</h2><p>${esc(narrative.chapter_subtitle || '')}</p></div><span class="tag ${canAct ? 'tag-green' : 'tag-muted'}">${canAct ? 'Narrativa ativa' : 'Sessão pausada'}</span></div><div class="story-scene-heading"><div><span class="eyebrow">${esc(node.location || 'Aethra')}</span><h3>${esc(node.title || 'Cena narrativa')}</h3></div><span class="story-stage-mark">${stage === 'voting' ? '⚖ Votação' : stage === 'scene' ? '✧ Narração' : stage === 'tie_break' ? '⚖ Desempate' : stage === 'host_tiebreak' ? '♛ Decisão final' : '✦ Concluído'}</span></div>${stageContent}<div class="story-lower-grid"><section><div class="panel-title"><div><h3>Diário de missões</h3><small>Objetivos registrados pela narrativa</small></div></div><div class="story-missions">${missionCards || '<p class="muted-copy">Nenhuma missão registrada.</p>'}</div></section><section><div class="panel-title"><div><h3>Crônica da companhia</h3><small>Últimos acontecimentos salvos</small></div></div><ol class="story-event-list">${eventList || '<li><span>Aguardando acontecimentos</span></li>'}</ol></section></div></section>`;
+}
+
 function renderLobby() {
   const campaign = state.activeCampaign;
   const isHost = campaign.created_by === state.user.id;
@@ -396,21 +553,22 @@ function renderLobby() {
   const memberRows = state.members.map(m => {
     const summary = m.character_summary || {};
     const portrait = summary.portrait || './assets/portraits/hero-navigator.webp';
-    return `<div class="member-row"><img src="${esc(portrait)}" alt=""><div><strong>${esc(summary.name || 'Aventureiro')}</strong><small>${esc(className(summary.class_key))} · Nível ${Number(summary.level || 1)}</small></div><span class="tag ${m.role === 'host' ? 'tag-green' : ''}">${m.role === 'host' ? 'Anfitrião' : 'Jogador'}</span></div>`;
+    return `<div class="member-row"><img src="${esc(portrait)}" alt=""><div><strong>${esc(summary.name || 'Aventureiro')}</strong><small>${esc(className(summary.class_key))} · Nível ${Number(summary.level || 1)}</small></div><span class="tag ${m.role === 'host' ? 'tag-green' : ''}">${m.role === 'host' ? 'Anfitrião' : 'Jogador'}</span>${isHost && ['active','paused'].includes(campaign.status) ? `<button class="button button-outline button-small" data-action="open-xp-award" data-id="${m.character_id}">Conceder XP</button>` : ''}</div>`;
   }).join('');
   const onlineCount = state.online.length;
   app.innerHTML = `
     <div class="dashboard-head"><div><a href="#" class="dice-lab-link" data-action="back-dashboard">← Voltar ao salão</a><div class="eyebrow" style="margin-top:13px">Sala da companhia</div><h1>${esc(campaign.title)}</h1><p>Campanha criada em ${formatDate(campaign.created_at)}.</p></div><div class="dashboard-actions"><button class="button button-outline" data-action="copy-code">Copiar convite</button>${isHost ? `<button class="button button-danger" data-action="delete-campaign">Excluir campanha</button>` : `<button class="button button-quiet" data-action="leave-campaign">Sair da campanha</button>`}</div></div>
-    <section class="lobby-banner"><div class="eyebrow">Código de reunião</div><h1>${isHost ? 'Sua companhia está reunida.' : 'Você chegou à companhia.'}</h1><p>${isHost ? 'Compartilhe o código para que seus amigos entrem nesta sala.' : 'Aguarde o anfitrião preparar o início da aventura.'}</p><div class="lobby-meta"><span class="tag ${campaign.status === 'active' ? 'tag-green' : ''}">${campaign.status === 'active' ? 'Sessão aberta' : 'Aguardando início'}</span><span class="tag">${state.members.length}/6 aventureiros</span><span class="tag">${onlineCount} conectado(s) agora</span></div><div class="copy-row" style="margin-top:19px"><div class="code-display">${esc(code)}</div><button class="button button-primary" data-action="copy-code">Copiar código</button></div></section>
+    <section class="lobby-banner"><div class="eyebrow">Código de reunião</div><h1>${isHost ? 'Sua companhia está reunida.' : 'Você chegou à companhia.'}</h1><p>${isHost ? 'Compartilhe o código para que seus amigos entrem nesta sala.' : 'Aguarde o anfitrião preparar o início da aventura.'}</p><div class="lobby-meta"><span class="tag ${campaign.status === 'active' ? 'tag-green' : ''}">${campaign.status === 'active' ? 'Sessão aberta' : campaign.status === 'paused' ? 'Sessão pausada' : campaign.status === 'completed' ? 'Concluída' : 'Aguardando início'}</span><span class="tag">${state.members.length}/6 aventureiros</span><span class="tag">${onlineCount} conectado(s) agora</span></div><div class="copy-row" style="margin-top:19px"><div class="code-display">${esc(code)}</div><button class="button button-primary" data-action="copy-code">Copiar código</button></div></section>
     <div class="lobby-columns">
       <section class="panel"><div class="panel-title"><div><h2>Integrantes da companhia</h2><small>Personagens registrados nesta campanha</small></div><span class="tag">${state.members.length} / 6</span></div>${memberRows || '<div class="empty-state">Nenhum integrante registrado.</div>'}</section>
       <section class="panel"><div class="panel-title"><div><h2>Estado da campanha</h2><small>Controle do anfitrião</small></div></div>
-        <div class="notice">${campaign.status === 'active' ? 'A sala foi marcada como ativa. O próximo módulo adicionará a narrativa automática do Mestre Virtual.' : 'A sala está pronta para receber os jogadores. A abertura da sessão ficará sob controle do anfitrião.'}</div>
-        ${isHost && campaign.status !== 'active' ? `<button class="button button-primary button-block" style="margin-top:15px" data-action="start-session">Abrir sessão da campanha</button>` : ''}
+        <div class="notice">${campaign.status === 'active' ? 'A sessão está ativa. O Mestre Virtual pode iniciar o capítulo e conduzir as decisões da companhia.' : campaign.status === 'paused' ? 'A sessão está pausada. O progresso narrativo permanece salvo e pode ser retomado pelo anfitrião.' : 'A sala está pronta para receber os jogadores. O anfitrião abrirá a sessão e iniciará o Mestre Virtual quando a companhia estiver reunida.'}</div>
+        ${isHost && ['lobby','paused'].includes(campaign.status) ? `<button class="button button-primary button-block" style="margin-top:15px" data-action="start-session">${campaign.status === 'paused' ? 'Retomar sessão' : 'Abrir sessão da campanha'}</button>` : ''}
         ${isHost && campaign.status === 'active' ? `<button class="button button-outline button-block" style="margin-top:15px" data-action="pause-session">Pausar sessão</button>` : ''}
         <div style="margin-top:17px"><small style="color:#93866e;line-height:1.7">Anfitrião: ${esc(getDisplayName())}<br>Autoridade da sala: navegador do anfitrião<br>Sincronização desta versão: Supabase Realtime</small></div>
       </section>
     </div>
+    ${renderStoryPanel()}
   `;
 }
 
@@ -445,7 +603,19 @@ async function fetchCampaignData(campaignId) {
   if (membersResult.error) throw membersResult.error;
   state.activeCampaign = campaignResult.data;
   state.members = membersResult.data || [];
+  await refreshStoryStatus(campaignId);
   render();
+}
+
+async function refreshStoryStatus(campaignId) {
+  state.storyStatus = null;
+  state.storyError = null;
+  const { data, error } = await state.client.rpc('bpa_get_story_status_v13', { p_campaign_id: campaignId });
+  if (error) {
+    state.storyError = error;
+    return;
+  }
+  state.storyStatus = data || { started: false };
 }
 async function subscribeCampaign(campaignId) {
   if (state.channel) await state.client.removeChannel(state.channel);
@@ -490,6 +660,8 @@ async function leaveActiveView() {
   if (state.channel) await state.client.removeChannel(state.channel);
   state.channel = null;
   state.activeCampaign = null;
+  state.storyStatus = null;
+  state.storyError = null;
   state.members = [];
   state.online = [];
   await loadDashboard();
@@ -584,7 +756,8 @@ async function submitRollCheck(form) {
     return;
   }
   const characterClass = CLASS_OPTIONS.find(item => item.id === draft.classKey) || CLASS_OPTIONS[0];
-  const attributeBonus = modifier(draft.attributes[attributeKey]);
+  const gearBonus = equipmentAttributeBonus(draft.loadout, attributeKey);
+  const attributeBonus = modifier(draft.attributes[attributeKey]) + gearBonus;
   const proficient = Boolean(skill && characterClass.skills.includes(skill.id));
   const bonus = attributeBonus + (proficient ? PROFICIENCY_BONUS : 0);
   const dc = Number(data.get('dc'));
@@ -620,7 +793,7 @@ async function submitRollCheck(form) {
   const skillName = skill?.name || 'Teste de atributo';
   const naturalLabel = result.critical === 'success' ? 'SUCESSO CRÍTICO' : result.critical === 'failure' ? 'FALHA CRÍTICA' : result.success ? 'SUCESSO' : 'FALHA';
   const rollsLabel = result.rolls.join(' · ');
-  const resultHtml = `<div class="v426-universal-final"><span>${naturalLabel}</span><strong>${result.total}</strong><small>D20 ${rollsLabel} · Bônus ${formatModifier(result.bonus)} · CD ${result.dc}${proficient ? ' · Proficiência aplicada' : ''}</small></div>`;
+  const resultHtml = `<div class="v426-universal-final"><span>${naturalLabel}</span><strong>${result.total}</strong><small>D20 ${rollsLabel} · Atributo ${formatModifier(modifier(draft.attributes[attributeKey]))} · Equipamento ${formatModifier(gearBonus)}${proficient ? ` · Proficiência +${PROFICIENCY_BONUS}` : ''} · CD ${result.dc}</small></div>`;
   const overlay = document.createElement('div');
   overlay.className = 'dice-overlay';
   overlay.setAttribute('role', 'dialog');
@@ -628,7 +801,7 @@ async function submitRollCheck(form) {
   overlay.setAttribute('aria-label', `Resultado de teste: ${naturalLabel}`);
   document.body.append(overlay);
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.1.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.3.0');
     await diceModule.play(overlay, {
       dice: result.rolls.map(value => ({ sides: 20, value })),
       theme: String(data.get('theme') || 'ixalan'),
@@ -643,6 +816,85 @@ async function submitRollCheck(form) {
     overlay.querySelector('[data-action="dismiss-roll"]')?.addEventListener('click', () => overlay.remove());
   }
   state.rollDraft = null;
+}
+
+
+async function reloadAdventure(characterId, tab = 'abilities') {
+  await refreshCharacter(characterId);
+  await characterAdventureModal(characterId, tab);
+}
+
+async function unlockCharacterAbility(characterId, abilityKey) {
+  const result = await state.client.rpc('bpa_unlock_ability_v12', { p_character_id: characterId, p_ability_key: abilityKey });
+  if (result.error) throw result.error;
+  showToast('Habilidade desbloqueada.');
+  await reloadAdventure(characterId, 'abilities');
+}
+
+async function toggleCharacterEquipment(characterId, inventoryId, equipped) {
+  const result = await state.client.rpc('bpa_equip_item_v12', { p_character_id: characterId, p_inventory_id: inventoryId, p_equipped: equipped });
+  if (result.error) throw result.error;
+  showToast(equipped ? 'Equipamento vestido.' : 'Equipamento guardado.');
+  await reloadAdventure(characterId, 'inventory');
+}
+
+async function useCharacterConsumable(characterId, inventoryId) {
+  const result = await state.client.rpc('bpa_use_consumable_v12', { p_character_id: characterId, p_inventory_id: inventoryId });
+  if (result.error) throw result.error;
+  const restored = result.data || {};
+  showToast(`Consumível utilizado: +${restored.hp_restored || 0} vida, +${restored.resource_restored || 0} recurso.`);
+  await reloadAdventure(characterId, 'inventory');
+}
+
+async function sellCharacterItem(characterId, inventoryId) {
+  if (!window.confirm('Vender uma unidade deste item pelo valor indicado?')) return;
+  const result = await state.client.rpc('bpa_sell_item_v12', { p_character_id: characterId, p_inventory_id: inventoryId, p_quantity: 1 });
+  if (result.error) throw result.error;
+  showToast(`Item vendido por ${result.data.gold_received} moedas.`);
+  await reloadAdventure(characterId, 'inventory');
+}
+
+async function submitXpAward(form) {
+  const data = new FormData(form);
+  const characterId = String(data.get('character_id'));
+  const amount = Number(data.get('amount'));
+  const reason = String(data.get('reason') || '').trim().slice(0,120);
+  const feedback = $('#xp-feedback', form);
+  const button = form.querySelector('button[type="submit"]');
+  if (!Number.isInteger(amount) || amount < 1 || amount > 5000) {
+    feedback.innerHTML = '<div class="notice error">Informe uma recompensa entre 1 e 5.000 XP.</div>'; return;
+  }
+  button.disabled = true; button.textContent = 'Registrando experiência…';
+  const result = await state.client.rpc('bpa_award_xp_v12', { p_character_id: characterId, p_amount: amount, p_reason: reason });
+  if (result.error) {
+    feedback.innerHTML = `<div class="notice error">${esc(result.error.message)}</div>`;
+    button.disabled = false; button.textContent = 'Conceder XP'; return;
+  }
+  const outcome = result.data || {};
+  const isOwnCharacter = state.characters.some(item => item.id === characterId);
+  closeModal();
+  if (isOwnCharacter) await refreshCharacter(characterId);
+  if (state.activeCampaign) await fetchCampaignData(state.activeCampaign.id);
+  const levelMessage = outcome.levels_gained ? ` Avançou ${outcome.levels_gained} nível(is) e recebeu ${outcome.talent_points_gained} ponto(s) de talento.` : '';
+  showToast(`${amount} XP concedidos.${levelMessage}`);
+  if (isOwnCharacter) await characterAdventureModal(characterId, 'abilities');
+}
+
+async function submitItemPurchase(form) {
+  const data = new FormData(form);
+  const characterId = String(data.get('character_id'));
+  const itemKey = String(data.get('item_key') || '');
+  const quantity = Number(data.get('quantity'));
+  if (!itemKey || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) throw new Error('Selecione um item e uma quantidade válida.');
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true; button.textContent = 'Concluindo compra…';
+  const result = await state.client.rpc('bpa_purchase_item_v12', { p_character_id: characterId, p_item_key: itemKey, p_quantity: quantity });
+  if (result.error) {
+    const note = document.createElement('div'); note.className = 'notice error'; note.textContent = result.error.message;
+    form.prepend(note); button.disabled = false; button.textContent = 'Comprar item'; return;
+  }
+  showToast(`Compra concluída. Saldo: ${formatXp(result.data.gold_remaining)} moedas.`);
+  await reloadAdventure(characterId, 'inventory');
 }
 
 async function submitCreateCampaign(form) {
@@ -727,6 +979,18 @@ async function updateCampaignStatus(status) {
   showToast(status === 'active' ? 'Sala aberta. A companhia pode se preparar.' : 'Sala pausada.');
 }
 
+async function runStoryAction(rpcName, args, successMessage) {
+  if (!state.activeCampaign) throw new Error('Abra uma campanha primeiro.');
+  const result = await state.client.rpc(rpcName, args);
+  if (result.error) throw result.error;
+  if (result.data?.story) state.storyStatus = result.data.story;
+  else if (result.data?.started !== undefined) state.storyStatus = result.data;
+  else await refreshStoryStatus(state.activeCampaign.id);
+  render();
+  if (successMessage) showToast(successMessage);
+  return result.data;
+}
+
 async function handleAction(action, button) {
   switch (action) {
     case 'auth-login': authModal('login'); break;
@@ -735,19 +999,32 @@ async function handleAction(action, button) {
     case 'close-modal': closeModal(); break;
     case 'dismiss-roll': button.closest('.dice-overlay')?.remove(); break;
     case 'create-character': if (!state.user) authModal('register'); else createCharacterModal(); break;
-    case 'character-sheet': characterSheetModal(button.dataset.id); break;
+    case 'character-sheet': await characterSheetModal(button.dataset.id); break;
+    case 'character-adventure': await characterAdventureModal(button.dataset.id, 'abilities'); break;
+    case 'adventure-tab': await characterAdventureModal(button.dataset.id, button.dataset.tab || 'abilities'); break;
+    case 'back-character-sheet': await characterSheetModal(button.dataset.id); break;
+    case 'open-xp-award': openXpAwardModal(button.dataset.id); break;
+    case 'unlock-ability': await unlockCharacterAbility(button.dataset.id, button.dataset.ability); break;
+    case 'toggle-equipment': await toggleCharacterEquipment(button.dataset.id, button.dataset.inventory, button.dataset.equipped === 'true'); break;
+    case 'use-consumable': await useCharacterConsumable(button.dataset.id, button.dataset.inventory); break;
+    case 'sell-item': await sellCharacterItem(button.dataset.id, button.dataset.inventory); break;
     case 'edit-character': if (!state.user) authModal('login'); else createCharacterModal(button.dataset.id); break;
-    case 'roll-check': rollCheckModal(button.dataset.id, button.dataset.attribute || 'forca'); break;
+    case 'roll-check': await rollCheckModal(button.dataset.id, button.dataset.attribute || 'forca'); break;
     case 'create-campaign': if (!state.user) authModal('login'); else createCampaignModal(); break;
     case 'join-campaign': if (!state.user) authModal('login'); else joinCampaignModal(); break;
     case 'open-campaign': await openCampaign(button.dataset.id); break;
-    case 'back-dashboard': if (state.channel) await state.client.removeChannel(state.channel); state.channel = null; state.activeCampaign = null; await loadDashboard(); break;
+    case 'back-dashboard': if (state.channel) await state.client.removeChannel(state.channel); state.channel = null; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; await loadDashboard(); break;
     case 'copy-code':
       try { await navigator.clipboard.writeText(state.activeCampaign.code); showToast('Código copiado. Compartilhe com os jogadores.'); }
       catch { showToast(`Código da campanha: ${state.activeCampaign.code}`); }
       break;
     case 'start-session': await updateCampaignStatus('active'); break;
     case 'pause-session': await updateCampaignStatus('paused'); break;
+    case 'start-story': await runStoryAction('bpa_start_story_v13', { p_campaign_id: state.activeCampaign.id }, 'Mestre Virtual iniciado.'); break;
+    case 'story-vote': { const outcome = await runStoryAction('bpa_vote_story_option_v13', { p_campaign_id: state.activeCampaign.id, p_option_key: button.dataset.optionKey }, null); showToast(outcome.status === 'auto_resolved' ? 'Todos votaram. O Mestre Virtual aplicou a opção mais votada.' : outcome.status === 'tie_break' ? 'Empate! Uma nova votação foi aberta.' : outcome.status === 'host_tiebreak' ? 'O empate persistiu. O anfitrião fará a decisão final.' : 'Seu voto foi registrado.'); break; }
+    case 'resolve-story-vote': { const outcome = await runStoryAction('bpa_resolve_story_vote_v13', { p_campaign_id: state.activeCampaign.id }, null); showToast(outcome.status === 'resolved' ? 'A escolha mais votada foi aplicada.' : outcome.status === 'tie_break' ? 'Empate! Uma nova votação foi aberta.' : 'Empate persistente. O anfitrião decidirá.'); break; }
+    case 'story-host-tie': await runStoryAction('bpa_resolve_story_tie_v13', { p_campaign_id: state.activeCampaign.id, p_option_key: button.dataset.optionKey }, 'Desempate resolvido.'); break;
+    case 'advance-story': await runStoryAction('bpa_advance_story_scene_v13', { p_campaign_id: state.activeCampaign.id }, 'A história avançou.'); break;
     case 'leave-campaign': {
       const result = await state.client.rpc('leave_campaign', { p_campaign_id: state.activeCampaign.id });
       if (result.error) showToast(result.error.message, 'error'); else { await leaveActiveView(); showToast('Você saiu da campanha.'); }
@@ -763,7 +1040,7 @@ async function handleAction(action, button) {
       if (state.channel) await state.client.removeChannel(state.channel);
       state.channel = null;
       await state.client.auth.signOut();
-      state.session = null; state.user = null; state.characters = []; state.campaigns = []; state.activeCampaign = null;
+      state.session = null; state.user = null; state.characters = []; state.campaigns = []; state.activeCampaign = null; state.storyStatus = null; state.storyError = null;
       setConnection(false, 'Desconectado'); render(); showToast('Sessão encerrada.');
       break;
   }
@@ -814,13 +1091,20 @@ modalRoot.addEventListener('click', async event => {
     }
     return;
   }
+  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check'].includes(action)) {
+    if (state.busy) return;
+    state.busy = true;
+    try { await handleAction(action, actionTarget); } catch (error) { console.error(error); showToast(error.message || 'Não foi possível concluir a operação.', 'error'); }
+    finally { state.busy = false; }
+    return;
+  }
   if (action === 'close-modal') closeModal();
   else if (action === 'auth-login') authModal('login');
   else if (action === 'auth-register') authModal('register');
   else if (action === 'settings') settingsModal();
-  else if (action === 'character-sheet') characterSheetModal(actionTarget.dataset.id);
+  else if (action === 'character-sheet') await characterSheetModal(actionTarget.dataset.id);
   else if (action === 'edit-character') { const id = actionTarget.dataset.id; closeModal(); createCharacterModal(id); }
-  else if (action === 'roll-check') { const id = actionTarget.dataset.id; const attr = actionTarget.dataset.attribute || 'forca'; closeModal(); rollCheckModal(id, attr); }
+  else if (action === 'roll-check') { const id = actionTarget.dataset.id; const attr = actionTarget.dataset.attribute || 'forca'; closeModal(); await rollCheckModal(id, attr); }
   else if (action === 'dismiss-roll') actionTarget.closest('.dice-overlay')?.remove();
 });
 modalRoot.addEventListener('change', event => {
@@ -830,6 +1114,8 @@ modalRoot.addEventListener('change', event => {
   const key = event.target.value;
   if (!skillSelect) return;
   skillSelect.innerHTML = `<option value="">Somente atributo</option>${SKILLS.filter(skill => skill.attribute === key).map(skill => `<option value="${skill.id}">${skill.name}${classInfo.skills.includes(skill.id) ? ' · Proficiente' : ''}</option>`).join('')}`;
+  const gearNote = $('#roll-gear-bonus', modalRoot);
+  if (gearNote) gearNote.textContent = `Bônus do equipamento neste atributo: ${formatModifier(equipmentAttributeBonus(state.rollDraft.loadout, key))}.`;
 });
 
 modalRoot.addEventListener('submit', async event => {
@@ -844,6 +1130,8 @@ modalRoot.addEventListener('submit', async event => {
       case 'settings': await saveSettings(form); break;
       case 'character': await submitCharacter(form); break;
       case 'roll-check': await submitRollCheck(form); break;
+      case 'xp-award': await submitXpAward(form); break;
+      case 'buy-item': await submitItemPurchase(form); break;
       case 'create-campaign': await submitCreateCampaign(form); break;
       case 'join-campaign': await submitJoinCampaign(form); break;
     }

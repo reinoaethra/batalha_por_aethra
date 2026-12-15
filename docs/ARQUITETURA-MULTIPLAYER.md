@@ -32,3 +32,10 @@ O anfitrião é responsável por publicar o estado atualizado. O banco mantém o
 ## Configuração no dashboard
 
 Para restringir Presence a membros, mantenha as políticas SQL e desative `Allow public access` em Realtime → Settings. O cliente cria os canais da campanha com `config.private: true`. A documentação atual do Supabase orienta controlar Broadcast e Presence por políticas RLS em `realtime.messages`.
+
+
+## Mestre Virtual (v1.3)
+
+O estado narrativo é armazenado em `campaigns.game_state.narrative`. Os participantes submetem seus votos por `bpa_vote_story_option_v13`; o banco exige membership, sessão ativa, opção presente na cena e round válido. Voto único por pessoa e cena/rodada; novo voto substitui o anterior. A RPC incrementa `campaigns.revision` e `updated_at` para acionar a notificação Postgres Changes da sala.
+
+O anfitrião usa `bpa_start_story_v13`, `bpa_resolve_story_vote_v13`, `bpa_resolve_story_tie_v13` e `bpa_advance_story_scene_v13`. O banco calcula o vencedor; empate abre uma rodada limitada às opções empatadas e, em novo empate, permite decisão final do anfitrião. O diário `bpa_campaign_narrative_events_v13` preserva eventos narrativos. Catálogo e eventos são legíveis por membros; votos não podem ser gravados ou alterados diretamente pelo cliente.
