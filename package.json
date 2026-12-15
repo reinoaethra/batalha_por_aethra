@@ -1,0 +1,10 @@
+{
+  "name": "batalha-por-aethra",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check app.js && node --check assets/js/character-rules.js && node tests/verificar-pacote.mjs && npm test"
+  }
+}
