@@ -1,18 +1,18 @@
-# Batalha por Aethra — v1.5.0
+# Batalha por Aethra — v1.6.0
 
-**RPG cooperativo de fantasia com Mestre Virtual.** A plataforma conduz a narrativa, a exploração e agora os encontros de combate. O anfitrião prepara a sala e os encontros; cada jogador executa ações no turno do próprio personagem. Código, campanhas e Supabase permanecem independentes do projeto Reino de Aethra — RPG de Mesa.
+**RPG cooperativo de fantasia com Mestre Virtual.** Esta versão aprofunda a interação com os NPCs e conecta conversas, confiança, pistas e pedidos ao estado compartilhado da exploração. O projeto permanece independente de **Reino de Aethra — RPG de Mesa**: não reutiliza código, banco de dados, campanhas ou credenciais desse projeto.
 
-## Novidades da v1.5.0 — Monstros, chefes, inteligência de combate e eventos
+## Novidades da v1.6.0 — NPCs, diálogos e exploração
 
-- Catálogo de **32 criaturas** com atributos de combate, miniatura PNG, tamanho, perfil de IA, iniciativa, defesa, vida, dano e experiência.
-- **7 encontros preparados** e associados a mapas da exploração: Emboscada na Estrada, Acampamento dos Saqueadores, Caçada no Bosque, Guardião da Mina, General das Cinzas, Rainha do Santuário e Despertar de Vharzun.
-- Combate por turnos com iniciativa D20, ataque, defesa, habilidades desbloqueadas, consumo de recurso de classe, poções e recuperação de aliados caídos.
-- IA de monstros executada no banco: sete perfis (agressivo, caçador, emboscador, conjurador, guardião, bruto e chefe) escolhem prioridades táticas diferentes, atacam automaticamente e resolvem seus turnos antes de devolver a vez ao próximo aventureiro.
-- **Chefes em três fases**, com ataques especiais reforçados ao perderem vida.
-- Eventos ambientais programados por rodada, com dano de campo ou mensagens de mudança no campo de batalha; são disparados corretamente nas transições entre rodadas e não se repetem.
-- Estado, vida e recursos persistidos no Supabase; histórico sincronizado por Realtime.
-- Recompensas distribuídas pelo anfitrião após a vitória: XP e moedas para cada personagem integrante.
-- Testes automatizados para regras de turno, fase de chefe, status de vida, catálogo e caminhos de miniaturas.
+- **12 NPCs integrados** aos mapas existentes, com retrato/miniatura, função, facção, espécie e idade aparente, aparência, informações públicas, diálogo inicial, serviços e tags.
+- **48 escolhas de diálogo** (quatro por NPC), com respostas narrativas específicas para sucesso e falha, assuntos únicos e requisitos de confiança em conversas delicadas.
+- **Relação e confiança** por NPC, de -100 a +100. Conversas podem melhorar ou prejudicar a relação; assuntos que exigem confiança ficam bloqueados até que o grupo conquiste a condição necessária.
+- **Testes sociais e de investigação D20** quando uma conversa exige perícia. O servidor calcula a rolagem, atributo, proficiência de classe, bônus de equipamento, CD e resultado; o teste entra no histórico da ficha usada.
+- **Pistas registradas** no estado compartilhado da exploração e exibidas no Caderno de descobertas.
+- **Pedidos e missões secundárias recebidos de NPCs**, registrados no Caderno da companhia, com origem, descrição e estado inicial “Em andamento”. Nesta versão, o recebimento e o registro estão implementados; a conclusão automática, objetivos por etapas e premiações desses pedidos serão aprofundados em uma etapa posterior.
+- **Histórico de conversas** nos eventos recentes da exploração, sincronizado para os integrantes da campanha.
+- **Notas do Mestre preservadas:** personalidade, voz, objetivo, segredo e orientação para conquistar confiança continuam restritos ao anfitrião pela RPC privada da v1.4.0. Nenhum segredo foi copiado para os catálogos públicos ou para a interface dos jogadores.
+- **Exploração preservada:** dez mapas, pontos permanentes, investigação D20, busca por marcadores ocultos e troca de cenário pelo anfitrião continuam funcionando.
 
 ## Funcionalidades preservadas
 
@@ -20,54 +20,66 @@
 - v1.1.0: seis classes, atributos, perícias, recursos derivados e rolagens D20.
 - v1.2.0: progressão, nível máximo 50, talentos, inventário, equipamentos e consumíveis.
 - v1.3.0: Mestre Virtual, Capítulo I, escolhas cooperativas, consequências, missões e crônica.
-- v1.4.0: dez mapas ilustrados, investigação D20, pontos de interesse, doze NPCs e dados privados do Mestre.
+- v1.4.0: dez mapas ilustrados, investigação D20, pontos de interesse, NPCs e notas privadas do Mestre.
+- v1.5.0: 32 monstros, sete encontros, cinco chefes em fases, IA de combate, eventos ambientais e recompensas.
 
-## Estrutura de arquivos
+A **biblioteca de livros digitais** permanece planejada para depois da conclusão dos módulos da plataforma, conforme o escopo atual do projeto.
+
+## Estrutura principal
 
 ```text
-Batalha-por-Aethra-v1.5.0/
+Batalha-por-Aethra-v1.6.0/
 ├── index.html / app.js / styles.css / dados.html
 ├── assets/
-│   ├── combat/catalog-v15.json
 │   ├── exploration/maps.json
 │   ├── npcs/catalogo-publico.json
-│   ├── miniatures/classes/       # 9 miniaturas
-│   ├── miniatures/monsters/      # 32 miniaturas
-│   ├── miniatures/npcs/          # 12 tokens
-│   └── js/combat-rules.js
-├── supabase/migration-v1.5.0.sql
-├── tests/                        # testes dos módulos e catálogo
-└── docs/                         # regras e guia de instalação
+│   ├── npcs/dialogos-v16.json
+│   ├── miniatures/                 # classes, monstros, chefes e NPCs
+│   └── js/npc-dialogue-rules.js
+├── supabase/migration-v1.6.0.sql
+├── docs/NPCS-DIALOGOS-E-EXPLORACAO-V1.6.0.md
+├── GUIA-DE-ATUALIZACAO-V1.6.0.md
+├── CHECKLIST-PUBLICACAO-V1.6.0.md
+└── tests/
 ```
 
 ## Atualização do Supabase
 
-Se o banco já está atualizado até a v1.4.0 corrigida, execute **uma única vez** `supabase/migration-v1.5.0.sql` no SQL Editor do Supabase exclusivo de Batalha por Aethra. A migração cria o catálogo de monstros/encontros, estado persistente de combate, eventos, políticas RLS e RPCs de turno, IA e recompensas. Não execute novamente os schemas ou migrações anteriores.
+Pré-requisito: o banco exclusivo de **Batalha por Aethra** deve estar atualizado até a v1.5.0. Execute uma única vez `supabase/migration-v1.6.0.sql`.
 
-A v1.5.0 não requer seed privado separado. Nenhuma chave secreta é usada ou incluída. A biblioteca de livros digitais permanece planejada para depois da conclusão dos módulos da plataforma, conforme a organização do projeto.
+**Pré-requisito importante do seed privado:** a migração v1.6.0 precisa encontrar os 12 registros de NPC em `bpa_npc_private_v14`. Se o arquivo `Batalha-por-Aethra-v1.4.0-SEED-PRIVADO-NPCs.sql` ainda não foi executado, execute-o no SQL Editor antes da v1.6.0. O seed é privado: não o coloque no GitHub Pages, não o inclua no ZIP público e não compartilhe seu conteúdo com jogadores.
+
+Não execute novamente `schema-v1.0.sql` nem as migrações v1.1.0 a v1.5.0. A v1.6.0 não cria uma nova tabela de Realtime: ela atualiza o registro compartilhado da exploração v1.4.0 e grava eventos na tabela que já é utilizada pelo módulo.
 
 ## Publicação no GitHub Pages
 
-Faça backup do repositório. Extraia o ZIP e mescle o conteúdo na raiz do repositório, substituindo os arquivos correspondentes. **Preserve seu `config.js` atual** e quaisquer arquivos privados. Publique o commit; após a publicação, faça recarga forçada (`Ctrl + F5`) no computador ou feche e reabra a aba no celular.
+1. Faça backup do repositório atual.
+2. Extraia o ZIP da v1.6.0 e copie o conteúdo da pasta para a raiz do repositório, mesclando pastas e substituindo os arquivos correspondentes.
+3. **Preserve `config.js`** e quaisquer arquivos privados ou configurações próprias do seu repositório. O `config.js` não é substituído pelo pacote.
+4. Publique o commit.
+5. No computador, atualize com `Ctrl + F5`; no celular, feche a aba antiga e reabra o endereço.
 
-## Como iniciar o primeiro combate
+## Como testar os diálogos
 
-1. Abra uma campanha como anfitrião, entre com todos os personagens e abra a sessão.
-2. Inicie o Mestre Virtual e o capítulo, como na v1.4.0.
-3. No painel de exploração, deixe a companhia no mapa correspondente ao encontro.
-4. No painel **Confrontos de Aethra**, clique em **Preparar encontro** e escolha uma opção disponível para o mapa atual.
-5. Os inimigos rolam iniciativa e a IA atua automaticamente. O personagem indicado pode atacar um alvo, usar uma habilidade, defender, usar uma poção em si ou em outro integrante, ou encerrar o turno.
-6. Chefes mudam de fase quando atingem os limites de vida indicados. Eventos ambientais são disparados no início da rodada configurada.
-7. Após a vitória, o anfitrião clica em **Concluir encontro e distribuir recompensas**. O banco concede XP e moedas a todos os personagens da companhia uma única vez.
+1. Abra uma campanha como anfitrião, inicie a sessão e o Mestre Virtual.
+2. Mude para um cenário que tenha NPCs; por exemplo, Portão de Valdora, Mercado, Forja, Taverna, Bosque ou Mina.
+3. Entre como jogador com um personagem vinculado à sua conta e escolha **Conversar**.
+4. Leia o diálogo inicial e abra **Conheça melhor este personagem** para consultar os dados públicos e serviços.
+5. Escolha uma das opções. Quando houver perícia e CD, o personagem vinculado à sua conta fará o teste D20.
+6. Confira a resposta, a alteração de confiança e, se houver, a pista ou o pedido recebido.
+7. Abra o Caderno de descobertas e pedidos; confirme que os registros aparecem para toda a companhia.
+8. Tente repetir o mesmo assunto: escolhas de diálogo são de uso único nesta versão.
+9. Entre como anfitrião e abra **Notas do Mestre**. Confirme que segredos e objetivos privados continuam visíveis apenas para o anfitrião.
 
-## Regras importantes
+## Regras e limites desta etapa
 
-- O servidor Supabase é a autoridade do estado de combate: o navegador não escolhe resultados de D20, dano, iniciativa nem ações de monstros.
-- Somente o anfitrião inicia encontros e distribui recompensas. Cada jogador só pode agir no turno do personagem associado à própria conta.
-- Habilidades ativas desbloqueadas são limitadas a um uso por encontro nesta primeira implementação. Habilidades passivas continuam passivas; efeitos não mapeados para combate não aparecem como ações utilizáveis.
-- A guarda reduz o próximo impacto em 3 pontos; poções de cura podem levantar um aliado com PV zero.
-- Os eventos de campo e atributos dos monstros ficam no SQL. Os nomes e miniaturas públicas ficam no catálogo JSON do site.
-- Este estágio implementa combate por turnos e tokens estáticos; não implementa movimentação em grade nem modelos tridimensionais interativos.
+- Cada NPC possui quatro tópicos públicos de conversa; o quarto assunto de cada NPC exige confiança mínima 8.
+- A confiança é compartilhada pela companhia e limitada entre -100 e +100.
+- As escolhas e seus resultados são validados no Supabase. O navegador não envia respostas, CDs, rolagens nem variações de confiança para decidir o resultado.
+- O teste D20 exige um personagem vinculado à conta que está realizando a escolha. Opções sem teste podem ser usadas sem uma ficha selecionada.
+- O caderno registra pistas e pedidos. O pedido começa como “Em andamento”; a conclusão objetiva e o pagamento de recompensas ficam para uma etapa futura.
+- Segredos de NPC não são enviados ao catálogo público. Apenas o anfitrião consulta as notas privadas pela função já existente na v1.4.0.
+- Os diálogos são ramificados por opções e resultados programados; não são conversas livres geradas por IA nesta versão.
 
 ## Verificação local
 
@@ -77,4 +89,4 @@ Com Node.js 20 ou superior, dentro da pasta do projeto:
 npm run check
 ```
 
-Os testes validam sintaxe dos módulos JavaScript, regras de combate, presença dos recursos e consistência dos catálogos. Eles não substituem o teste real no Supabase do usuário.
+Os testes verificam sintaxe JS, catálogos, vínculos dos 12 NPCs, 48 escolhas, regras de confiança, registro de pistas e estrutura da migração. Eles não substituem um teste real no Supabase do usuário, com mestre e jogadores conectados em navegadores distintos.

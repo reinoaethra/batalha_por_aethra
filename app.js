@@ -1,10 +1,11 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-// Batalha por Aethra v1.5.0 — monstros, chefes, inteligência de combate e eventos.
+// Batalha por Aethra v1.6.0 — NPCs, diálogos ramificados, confiança e exploração.
 import { ATTRIBUTE_DEFS, ATTRIBUTE_KEYS, ATTRIBUTE_BUDGET, ATTRIBUTE_MIN, ATTRIBUTE_MAX, CLASS_OPTIONS, ANCESTRIES, SKILLS, PROFICIENCY_BONUS, modifier, formatModifier, validateAttributes, deriveStats, rollD20 } from './assets/js/character-rules.js';
 import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus } from './assets/js/adventure-rules.js';
 import { availableStoryOptions } from './assets/js/narrative-rules.js';
 import { clampPercent, actorIsCurrentPlayer, getActiveCombatActor, livingEntries, summarizeCombatLog, threatLabel } from './assets/js/combat-rules.js';
+import { getNpcRelationship, getDialogueOptionStatus, buildNpcJournal } from './assets/js/npc-dialogue-rules.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
@@ -35,23 +36,26 @@ const state = {
   explorationError: null,
   explorationMaps: [],
   explorationNpcs: [],
+  npcDialogueCatalog: { npcs: [] },
   combatCatalog: { monsters: [], encounters: [] },
   combatStatus: null,
   combatError: null
 };
 
 async function loadExplorationAssets() {
-  const [mapsResponse, npcsResponse, combatResponse] = await Promise.all([
-    fetch('./assets/exploration/maps.json?v=1.5.0'),
-    fetch('./assets/npcs/catalogo-publico.json?v=1.5.0'),
-    fetch('./assets/combat/catalog-v15.json?v=1.5.0')
+  const [mapsResponse, npcsResponse, combatResponse, dialoguesResponse] = await Promise.all([
+    fetch('./assets/exploration/maps.json?v=1.6.0'),
+    fetch('./assets/npcs/catalogo-publico.json?v=1.6.0'),
+    fetch('./assets/combat/catalog-v15.json?v=1.6.0'),
+    fetch('./assets/npcs/dialogos-v16.json?v=1.6.0')
   ]);
-  if (!mapsResponse.ok || !npcsResponse.ok || !combatResponse.ok) throw new Error('Não foi possível carregar os catálogos de exploração e combate.');
-  const [mapsData, npcsData, combatData] = await Promise.all([mapsResponse.json(), npcsResponse.json(), combatResponse.json()]);
+  if (!mapsResponse.ok || !npcsResponse.ok || !combatResponse.ok || !dialoguesResponse.ok) throw new Error('Não foi possível carregar os catálogos de exploração, NPCs e combate.');
+  const [mapsData, npcsData, combatData, dialoguesData] = await Promise.all([mapsResponse.json(), npcsResponse.json(), combatResponse.json(), dialoguesResponse.json()]);
   state.explorationMaps = Array.isArray(mapsData.maps) ? mapsData.maps : [];
   state.explorationNpcs = Array.isArray(npcsData.npcs) ? npcsData.npcs : [];
+  state.npcDialogueCatalog = { npcs: Array.isArray(dialoguesData.npcs) ? dialoguesData.npcs : [] };
   state.combatCatalog = { monsters: Array.isArray(combatData.monsters) ? combatData.monsters : [], encounters: Array.isArray(combatData.encounters) ? combatData.encounters : [] };
-  if (!state.explorationMaps.length || !state.explorationNpcs.length || !state.combatCatalog.encounters.length) throw new Error('Um dos catálogos da plataforma está vazio ou incompleto.');
+  if (!state.explorationMaps.length || !state.explorationNpcs.length || !state.npcDialogueCatalog.npcs.length || !state.combatCatalog.encounters.length) throw new Error('Um dos catálogos da plataforma está vazio ou incompleto.');
 }
 
 function esc(value = '') {
@@ -534,7 +538,7 @@ function renderExplorationPanel() {
   const campaign = state.activeCampaign;
   const isHost = campaign.created_by === state.user.id;
   if (state.explorationError) {
-    return `<section class="panel exploration-panel"><div class="panel-title"><div><div class="eyebrow">Exploração · v1.4.0</div><h2>O mundo aguarda configuração</h2></div><span class="tag">Sistema de exploração</span></div><div class="notice error">${esc(state.explorationError.message || 'Não foi possível carregar a exploração.')}<br>Execute <code>supabase/migration-v1.4.0.sql</code> e, em seguida, o SQL privado de NPCs fornecido separadamente no Supabase. Atualize a sala.</div></section>`;
+    return `<section class="panel exploration-panel"><div class="panel-title"><div><div class="eyebrow">Exploração · v1.6.0</div><h2>O mundo aguarda configuração</h2></div><span class="tag">Sistema de exploração</span></div><div class="notice error">${esc(state.explorationError.message || 'Não foi possível carregar a exploração.')}<br>Execute <code>supabase/migration-v1.4.0.sql</code> e, em seguida, o SQL privado de NPCs fornecido separadamente no Supabase. Atualize a sala.</div></section>`;
   }
   if (!state.explorationStatus?.started) {
     return `<section class="panel exploration-panel"><div class="eyebrow">Exploração do mundo</div><h2>Preparando os caminhos de Aethra…</h2><p class="muted-copy">O cenário e os pontos de interesse serão sincronizados com a companhia.</p></section>`;
@@ -549,16 +553,24 @@ function renderExplorationPanel() {
   const discoveredN = discovered.size;
   const npcTalked = new Set(explorationState.npc_talked || []);
   const npcs = state.explorationNpcs.filter(npc => npc.mapKey === map.key);
-  const npcCards = npcs.map(npc => `<article class="exploration-npc-card"><img class="exploration-npc-miniature" src="${esc(npc.miniature || npc.portrait)}" alt="Miniatura de ${esc(npc.name)}" loading="lazy"><div class="exploration-npc-copy"><span class="eyebrow">${esc(npc.role)}</span><strong>${esc(npc.name)}</strong><small>${esc(npc.faction || npc.location)}</small><p>${esc(npc.publicInfo)}</p><div class="exploration-npc-actions"><button class="button button-primary button-small" data-action="npc-talk" data-npc-key="${esc(npc.key)}">${npcTalked.has(npc.key) ? 'Conversar novamente' : 'Conversar'}</button>${isHost ? `<button class="button button-quiet button-small" data-action="npc-master-notes" data-npc-key="${esc(npc.key)}">Notas do Mestre</button>` : ''}</div></div></article>`).join('');
+  const npcCards = npcs.map(npc => {
+    const relation = getNpcRelationship(explorationState, npc.key);
+    const trustLabel = relation.trust >= 30 ? 'Confiança alta' : relation.trust >= 8 ? 'Confiança crescente' : relation.trust <= -10 ? 'Desconfiança' : 'Conhecendo a companhia';
+    return `<article class="exploration-npc-card"><img class="exploration-npc-miniature" src="${esc(npc.miniature || npc.portrait)}" alt="Miniatura de ${esc(npc.name)}" loading="lazy"><div class="exploration-npc-copy"><span class="eyebrow">${esc(npc.role)}</span><strong>${esc(npc.name)}</strong><small>${esc(npc.faction || npc.location)}</small><p>${esc(npc.publicInfo)}</p><div class="npc-trust-inline"><span>${esc(trustLabel)}</span><strong>${relation.trust}/100</strong></div><div class="npc-trust-track"><i style="width:${Math.max(0,Math.min(100,(relation.trust+100)/2))}%"></i></div><div class="exploration-npc-actions"><button class="button button-primary button-small" data-action="npc-talk" data-npc-key="${esc(npc.key)}">${npcTalked.has(npc.key) ? 'Retomar conversa' : 'Conversar'}</button>${isHost ? `<button class="button button-quiet button-small" data-action="npc-master-notes" data-npc-key="${esc(npc.key)}">Notas do Mestre</button>` : ''}</div></div></article>`;
+  }).join('');
+  const npcJournal = buildNpcJournal(explorationState);
+  const questRows = npcJournal.quests.map(quest => `<article class="npc-journal-entry"><span class="tag">Missão secundária</span><strong>${esc(quest.title)}</strong><small>Origem: ${esc(quest.npc_name || 'NPC')} · ${esc(quest.status === 'active' ? 'Em andamento' : quest.status)}</small><p>${esc(quest.description)}</p></article>`).join('');
+  const discoveryRows = npcJournal.discoveries.map(item => `<article class="npc-journal-entry"><span class="tag">Pista descoberta</span><strong>${esc(item.title)}</strong><small>${esc(item.npc_name || 'NPC')} · ${esc(state.explorationMaps.find(m => m.key === item.map_key)?.name || 'Aethra')}</small><p>${esc(item.description)}</p></article>`).join('');
   const markerList = markers.map(marker => `<button class="exploration-point-row" data-action="open-map-point" data-point-key="${esc(marker.key)}"><span class="exploration-point-icon">${esc(marker.icon || '⌕')}</span><span><strong>${esc(marker.title)}</strong><small>${discovered.has(marker.key) ? 'Investigado' : esc(marker.kind || 'Ponto de interesse')}</small></span><span class="exploration-point-arrow">›</span></button>`).join('');
-  const recentEvents = (state.explorationStatus.events || []).slice(0,4).map(event => `<li><span>${esc(event.payload?.message || event.payload?.title || (event.event_type === 'npc_dialogue' ? 'Conversa com NPC' : event.event_type === 'map_changed' ? 'Cenário alterado' : 'Investigação realizada'))}</span><small>${formatDate(event.created_at)}</small></li>`).join('');
+  const recentEvents = (state.explorationStatus.events || []).slice(0,4).map(event => `<li><span>${esc(event.payload?.message || event.payload?.title || (event.event_type === 'npc_choice_v16' ? `${event.payload?.npc_name || 'NPC'}: ${event.payload?.label || 'diálogo registrado'}` : event.event_type === 'npc_dialogue' ? 'Conversa com NPC' : event.event_type === 'map_changed' ? 'Cenário alterado' : 'Investigação realizada'))}</span><small>${formatDate(event.created_at)}</small></li>`).join('');
   return `<section class="panel exploration-panel">
     <div class="exploration-heading"><div><div class="eyebrow">Mestre Virtual · mundo vivo</div><h2>Exploração e Interação</h2><p>Observe, examine e procure sinais. As descobertas e os resultados de D20 ficam registrados para toda a companhia.</p></div><div class="exploration-heading-actions"><span class="tag tag-green">${discoveredN} descoberta(s)</span>${isHost ? `<button class="button button-outline button-small" data-action="select-exploration-map">Trocar cenário</button>` : ''}</div></div>
     <div class="exploration-map-title"><div><span class="tag">${esc(map.category)}</span><h3>${esc(map.name)}</h3><p>${esc(map.description)}</p></div><div class="exploration-scale"><strong>${Number(map.grid?.columns || 32)} × ${Number(map.grid?.rows || 18)}</strong><small>células · ${Number(map.grid?.metersPerCell || 1.5).toLocaleString('pt-BR')} m/célula</small></div></div>
     <div class="exploration-map-stage"><img src="${esc(map.image)}" alt="Mapa de ${esc(map.name)}" loading="lazy">${markerButtons}<div class="exploration-map-caption"><span>${esc(map.name)}</span><span>Selecione um marcador para interagir</span></div></div>
     <div class="exploration-toolbar"><button class="button button-primary" data-action="search-exploration-area">⌕ Procurar pistas ocultas</button><span>As buscas usam Percepção ou Investigação e podem revelar novos marcadores.</span></div>
     <div class="exploration-lower-grid"><section><div class="panel-title"><div><h3>Pontos do cenário</h3><small>Referências permanentes e descobertas</small></div></div><div class="exploration-point-list">${markerList || '<p class="muted-copy">Nenhum ponto cadastrado neste cenário.</p>'}</div></section><section><div class="panel-title"><div><h3>Registro de exploração</h3><small>Acontecimentos recentes da companhia</small></div></div><ol class="exploration-event-list">${recentEvents || '<li><span>Nenhuma investigação registrada ainda.</span></li>'}</ol></section></div>
-    <section class="exploration-npcs"><div class="panel-title"><div><h3>Personagens neste local</h3><small>NPCs que podem conversar com a companhia</small></div></div><div class="exploration-npc-grid">${npcCards || '<p class="muted-copy">Nenhum NPC cadastrado neste cenário.</p>'}</div></section>
+    <section class="exploration-npcs"><div class="panel-title"><div><h3>Personagens neste local</h3><small>Converse, desenvolva confiança e descubra novas possibilidades</small></div></div><div class="exploration-npc-grid">${npcCards || '<p class="muted-copy">Nenhum NPC cadastrado neste cenário.</p>'}</div></section>
+    <section class="npc-journal"><div class="panel-title"><div><h3>Caderno de descobertas e pedidos</h3><small>${npcJournal.activeQuestCount} missão(ões) recebida(s) · ${npcJournal.discoveries.length} pista(s) de NPC</small></div></div><div class="npc-journal-grid"><div><h4>Pedidos da companhia</h4>${questRows || '<p class="muted-copy">Nenhum pedido de NPC registrado ainda.</p>'}</div><div><h4>Pistas anotadas</h4>${discoveryRows || '<p class="muted-copy">Ainda não há pistas descobertas em conversas.</p>'}</div></div></section>
   </section>`;
 }
 function findExplorationMarker(pointKey) {
@@ -580,7 +592,28 @@ function openExplorationMapModal() {
   openModal(`<div class="modal-kicker">Controle do anfitrião</div><h2>Escolher cenário</h2><p class="modal-description">A mudança de mapa é sincronizada com todos os integrantes da companhia.</p><div class="exploration-map-choice-list">${options}</div>`, true);
 }
 function openNpcDialogueModal(npc) {
-  openModal(`<div class="npc-dialogue-head"><img class="npc-dialogue-miniature" src="${esc(npc.miniature || npc.portrait)}" alt="Miniatura de ${esc(npc.name)}"><div><div class="modal-kicker">${esc(npc.role)} · ${esc(npc.faction || '')}</div><h2>${esc(npc.name)}</h2><small>${esc(npc.location)}</small></div></div><div class="npc-dialogue-quote">“${esc(npc.openingDialogue)}”</div><h3>O que a companhia sabe</h3><p class="modal-description">${esc(npc.publicInfo)}</p><h3>Serviços e interações</h3><p class="modal-description">${esc(npc.services)}</p><div class="npc-tags">${(npc.tags || []).map(tag => `<span class="tag">${esc(tag)}</span>`).join('')}</div><div class="modal-actions"><button class="button button-primary" data-action="close-modal">Fechar conversa</button></div>`, true);
+  const explorationState = state.explorationStatus?.state || {};
+  const relation = getNpcRelationship(explorationState, npc.key);
+  const dialogue = state.npcDialogueCatalog.npcs.find(item => item.key === npc.key);
+  const options = dialogue?.options || [];
+  const optionHtml = options.map(option => {
+    const status = getDialogueOptionStatus(option, relation);
+    const locked = !status.available;
+    const method = option.skill ? `Teste D20 · ${option.skill} · CD ${option.dc}` : (option.hasQuest ? 'Pedido / missão' : 'Conversa');
+    return `<button class="npc-dialogue-option ${locked ? 'is-locked' : ''}" data-action="npc-choice" data-npc-key="${esc(npc.key)}" data-choice-key="${esc(option.key)}" ${locked ? 'disabled' : ''}><span class="npc-dialogue-option-copy"><strong>${esc(option.label)}</strong><small>${esc(option.prompt)}</small><em>${esc(locked ? status.reason : method)}</em></span><span class="npc-dialogue-option-arrow">${locked ? '⌑' : '›'}</span></button>`;
+  }).join('');
+  const trustPercent=Math.max(0,Math.min(100,(relation.trust+100)/2));
+  const publicDetails = `<details class="npc-dialogue-public-details"><summary>Conheça melhor este personagem</summary><div><strong>Espécie e idade aparente</strong><p>${esc(npc.species || 'Não informado.')}</p><strong>Aparência</strong><p>${esc(npc.appearance || 'Não informada.')}</p><strong>Serviços e interações</strong><p>${esc(npc.services || 'Nenhum serviço cadastrado.')}</p><strong>Identificadores</strong><p>${esc(Array.isArray(npc.tags) ? npc.tags.join(' · ') : '')}</p></div></details>`;
+  openModal(`<div class="npc-dialogue-head"><img class="npc-dialogue-miniature" src="${esc(npc.miniature || npc.portrait)}" alt="Miniatura de ${esc(npc.name)}"><div><div class="modal-kicker">${esc(npc.role)} · ${esc(npc.faction || '')}</div><h2>${esc(npc.name)}</h2><small>${esc(npc.location)}</small><div class="npc-trust-inline npc-trust-modal"><span>Confiança</span><strong>${relation.trust}/100</strong></div><div class="npc-trust-track"><i style="width:${trustPercent}%"></i></div></div></div><div class="npc-dialogue-quote">“${esc(npc.openingDialogue)}”</div>${publicDetails}<h3>Escolha como conversar</h3><p class="modal-description">Suas decisões afetam a relação com este personagem. Algumas conversas exigem testes D20; assuntos delicados podem depender da confiança conquistada. Cada assunto pode ser abordado uma única vez nesta versão.</p><div class="npc-dialogue-options">${optionHtml || '<p class="muted-copy">Este personagem ainda não possui tópicos de conversa cadastrados.</p>'}</div><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Encerrar conversa</button></div>`, true);
+}
+function openNpcDialogueResultModal(npc, result) {
+  const relation = getNpcRelationship(state.explorationStatus?.state || {}, npc.key);
+  const change = Number(result.trust_delta || 0);
+  const trustText = change === 0 ? 'A relação permaneceu estável.' : `${change > 0 ? 'Confiança aumentou' : 'Confiança diminuiu'} em ${Math.abs(change)} ponto(s).`;
+  const discovery = result.discovery && result.discovery.key ? `<div class="npc-outcome-note"><span class="tag">Nova pista</span><strong>${esc(result.discovery.title)}</strong><p>${esc(result.discovery.description)}</p></div>` : '';
+  const quest = result.quest && result.quest.key ? `<div class="npc-outcome-note quest"><span class="tag">Missão recebida</span><strong>${esc(result.quest.title)}</strong><p>${esc(result.quest.description)}</p></div>` : '';
+  const roll = result.roll ? `<div class="exploration-result ${result.success ? 'success' : 'failure'}"><strong>${result.success ? 'Teste bem-sucedido' : 'Teste não alcançou a CD'}</strong><p>${esc(result.roll.character_name)} · D20 ${result.roll.natural} ${result.roll.bonus >= 0 ? '+' : ''}${result.roll.bonus} = ${result.roll.total} / CD ${result.roll.dc}</p></div>` : '';
+  openModal(`<div class="modal-kicker">Resposta de ${esc(npc.name)}</div><h2>${esc(result.label || 'Conversa concluída')}</h2><div class="npc-dialogue-quote">“${esc(result.response || 'O personagem responde com cautela.')}”</div>${roll}<div class="npc-relationship-result"><strong>Confiança: ${relation.trust}/100</strong><span>${esc(trustText)}</span></div>${discovery}${quest}<div class="modal-actions"><button class="button button-primary" data-action="npc-reopen" data-npc-key="${esc(npc.key)}">Continuar conversando</button><button class="button button-outline" data-action="close-modal">Encerrar conversa</button></div>`, true);
 }
 function openNpcMasterNotesModal(npc, notes) {
   openModal(`<div class="modal-kicker">Conteúdo reservado · somente anfitrião</div><h2>${esc(npc.name)} — Notas do Mestre</h2><div class="npc-private-note"><strong>Personalidade</strong><p>${esc(notes.personality)}</p></div><div class="npc-private-note"><strong>Voz e maneira de falar</strong><p>${esc(notes.voice)}</p></div><div class="npc-private-note"><strong>Motivação / objetivo</strong><p>${esc(notes.goal)}</p></div><div class="npc-private-note secret"><strong>Segredo — não revelar espontaneamente</strong><p>${esc(notes.secret)}</p></div><div class="npc-private-note"><strong>Como conquistar confiança</strong><p>${esc(notes.trust_guide)}</p></div><div class="modal-actions"><button class="button button-primary" data-action="close-modal">Fechar notas</button></div>`, true);
@@ -724,7 +757,7 @@ async function playExplorationDice(result, title) {
   document.body.append(overlay);
   const resultHtml = `<div class="v426-universal-final"><span>${successLabel}</span><strong>${roll.total}</strong><small>D20 ${roll.natural} · Bônus ${formatModifier(roll.bonus)} · ${esc(roll.skill_key || 'Perícia')} · CD ${roll.dc}</small></div>`;
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.5.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.6.0');
     await diceModule.play(overlay,{dice:[{sides:20,value:Number(roll.natural)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(title||'Investigação'),kicker:`${String(roll.skill_key||'PERÍCIA').toUpperCase()} · ${String(roll.character_name||'AVENTUREIRO').toUpperCase()}`,seed:(Date.now() ^ Number(roll.natural)*997)>>>0,resultHtml});
   } catch (error) {
     console.error('Animação D20 de exploração indisponível:',error);
@@ -760,6 +793,23 @@ async function talkToNpc(npcKey) {
   await refreshExplorationStatus(state.activeCampaign.id);
   render();
   openNpcDialogueModal(npc);
+}
+async function chooseNpcDialogue(npcKey, choiceKey) {
+  const npc = state.explorationNpcs.find(item => item.key === npcKey);
+  if (!npc) throw new Error('NPC não encontrado.');
+  const { data, error } = await state.client.rpc('bpa_choose_npc_dialogue_v16', {
+    p_campaign_id: state.activeCampaign.id,
+    p_npc_key: npcKey,
+    p_choice_key: choiceKey,
+    p_character_id: explorationMemberCharacter()
+  });
+  if (error) throw error;
+  closeModal();
+  await refreshExplorationStatus(state.activeCampaign.id);
+  if (state.storyStatus?.started) await refreshStoryStatus(state.activeCampaign.id);
+  render();
+  openNpcDialogueResultModal(npc, data);
+  if (data.roll) await playExplorationDice({roll:data.roll}, data.label || 'Conversa com NPC');
 }
 async function showNpcMasterNotes(npcKey) {
   const npc = state.explorationNpcs.find(item => item.key === npcKey);
@@ -1091,7 +1141,7 @@ async function submitRollCheck(form) {
   overlay.setAttribute('aria-label', `Resultado de teste: ${naturalLabel}`);
   document.body.append(overlay);
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.5.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.6.0');
     await diceModule.play(overlay, {
       dice: result.rolls.map(value => ({ sides: 20, value })),
       theme: String(data.get('theme') || 'ixalan'),
@@ -1330,6 +1380,8 @@ async function handleAction(action, button) {
     case 'explore-point': await performExplorationAction(button.dataset.pointKey,button.dataset.exploreAction); break;
     case 'search-exploration-area': await performAreaSearch(); break;
     case 'npc-talk': await talkToNpc(button.dataset.npcKey); break;
+    case 'npc-choice': await chooseNpcDialogue(button.dataset.npcKey, button.dataset.choiceKey); break;
+    case 'npc-reopen': { const npc = state.explorationNpcs.find(item => item.key === button.dataset.npcKey); if (!npc) throw new Error('NPC não encontrado.'); openNpcDialogueModal(npc); break; }
     case 'npc-master-notes': await showNpcMasterNotes(button.dataset.npcKey); break;
     case 'leave-campaign': {
       const result = await state.client.rpc('leave_campaign', { p_campaign_id: state.activeCampaign.id });
@@ -1397,7 +1449,7 @@ modalRoot.addEventListener('click', async event => {
     }
     return;
   }
-  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-master-notes','start-combat'].includes(action)) {
+  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-choice','npc-reopen','npc-master-notes','start-combat'].includes(action)) {
     if (state.busy) return;
     state.busy = true;
     try { await handleAction(action, actionTarget); } catch (error) { console.error(error); showToast(error.message || 'Não foi possível concluir a operação.', 'error'); }

@@ -15,6 +15,9 @@ const required = [
   'supabase/migration-v1.4.0.sql', 'assets/exploration/maps.json', 'assets/npcs/catalogo-publico.json',
   'tests/exploration-assets.test.mjs',
   'supabase/migration-v1.5.0.sql', 'assets/combat/catalog-v15.json',
+  'supabase/migration-v1.6.0.sql', 'assets/npcs/dialogos-v16.json', 'assets/js/npc-dialogue-rules.js',
+  'tests/npc-dialogue.test.mjs', 'GUIA-DE-ATUALIZACAO-V1.6.0.md', 'CHECKLIST-PUBLICACAO-V1.6.0.md',
+  'NOTAS-DE-LANCAMENTO-V1.6.0.md', 'docs/NPCS-DIALOGOS-E-EXPLORACAO-V1.6.0.md',
   'assets/js/combat-rules.js', 'tests/combat-rules.test.mjs', 'tests/combat-assets.test.mjs', 'tests/combat-sql.test.mjs',
   'GUIA-DE-ATUALIZACAO-V1.5.0.md', 'CHECKLIST-PUBLICACAO-V1.5.0.md',
   'NOTAS-DE-LANCAMENTO-V1.5.0.md', 'docs/COMBATE-E-INTELIGENCIA-V1.5.0.md',
@@ -36,7 +39,7 @@ assert.match(app, /character_rolls/);
 assert.match(app, /data-attribute-change/);
 assert.match(app, /data-character-class/);
 assert.match(app, /mode: result\.mode/);
-assert.match(app, /aethra-dice-3d\.js\?v=1\.5\.0/);
+assert.match(app, /aethra-dice-3d\.js\?v=1\.6\.0/);
 assert.match(app, /bpa_award_xp_v12/);
 assert.match(app, /bpa_unlock_ability_v12/);
 assert.match(app, /bpa_purchase_item_v12/);
@@ -55,7 +58,7 @@ assert.match(migration, /create or replace function public\.join_campaign/i);
 assert.match(migration, /duelista.*artifice/s);
 assert.match(readme, /v1\.3\.0/i);
 assert.match(readme, /biblioteca de livros/i);
-assert.match(html, /v1\.5\.0/);
+assert.match(html, /v1\.6\.0/);
 assert.doesNotMatch(app + sql + migration, /service_role\s*[:=]/i);
 const stl = (await readdir(join(root, 'assets/dice'))).filter(file => file.endsWith('.stl'));
 assert.equal(stl.length, 4, 'A biblioteca deve conter os quatro modelos STL herdados.');
@@ -119,3 +122,13 @@ assert.equal(miniCatalog.classes.length, 9, 'Devem existir 9 miniaturas de class
 assert.equal(miniCatalog.monsters_png.length, 32, 'Devem existir 32 miniaturas PNG de monstros.');
 assert.equal(miniCatalog.npcs.length, 12, 'Devem existir miniaturas/tokens para os 12 NPCs.');
 console.log(`OK: ${required.length} arquivos obrigatórios, ${stl.length} modelos STL, 32 criaturas, 7 encontros e módulos v1.2 a v1.5 presentes.`);
+
+const npcSql = await readFile(join(root, 'supabase/migration-v1.6.0.sql'), 'utf8');
+const npcDialogue = JSON.parse(await readFile(join(root, 'assets/npcs/dialogos-v16.json'), 'utf8'));
+assert.match(app, /bpa_choose_npc_dialogue_v16/);
+assert.match(app, /npc-choice/);
+assert.match(app, /buildNpcJournal/);
+assert.match(npcSql, /bpa_choose_npc_dialogue_v16/);
+assert.equal(npcDialogue.npcs.length, 12);
+assert.equal(npcDialogue.npcs.reduce((sum, npc) => sum + npc.options.length, 0), 48);
+console.log('OK: diálogos v1.6.0, 12 NPCs e 48 opções conferidos.');
