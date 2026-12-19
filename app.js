@@ -1,11 +1,12 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-// Batalha por Aethra v1.6.0 — NPCs, diálogos ramificados, confiança e exploração.
+// Batalha por Aethra v1.7.0 — lojas por localização, forja, inventário e equipamentos.
 import { ATTRIBUTE_DEFS, ATTRIBUTE_KEYS, ATTRIBUTE_BUDGET, ATTRIBUTE_MIN, ATTRIBUTE_MAX, CLASS_OPTIONS, ANCESTRIES, SKILLS, PROFICIENCY_BONUS, modifier, formatModifier, validateAttributes, deriveStats, rollD20 } from './assets/js/character-rules.js';
 import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus } from './assets/js/adventure-rules.js';
 import { availableStoryOptions } from './assets/js/narrative-rules.js';
 import { clampPercent, actorIsCurrentPlayer, getActiveCombatActor, livingEntries, summarizeCombatLog, threatLabel } from './assets/js/combat-rules.js';
 import { getNpcRelationship, getDialogueOptionStatus, buildNpcJournal } from './assets/js/npc-dialogue-rules.js';
+import { getEquipmentUpgradePlan, calculateShopSalePrice, canAfford, hasRequiredMaterials } from './assets/js/economy-rules.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
@@ -39,23 +40,27 @@ const state = {
   npcDialogueCatalog: { npcs: [] },
   combatCatalog: { monsters: [], encounters: [] },
   combatStatus: null,
-  combatError: null
+  combatError: null,
+  economyCatalog: { shops: [] },
+  shopContext: null
 };
 
 async function loadExplorationAssets() {
-  const [mapsResponse, npcsResponse, combatResponse, dialoguesResponse] = await Promise.all([
-    fetch('./assets/exploration/maps.json?v=1.6.0'),
-    fetch('./assets/npcs/catalogo-publico.json?v=1.6.0'),
-    fetch('./assets/combat/catalog-v15.json?v=1.6.0'),
-    fetch('./assets/npcs/dialogos-v16.json?v=1.6.0')
+  const [mapsResponse, npcsResponse, combatResponse, dialoguesResponse, economyResponse] = await Promise.all([
+    fetch('./assets/exploration/maps.json?v=1.7.0'),
+    fetch('./assets/npcs/catalogo-publico.json?v=1.7.0'),
+    fetch('./assets/combat/catalog-v15.json?v=1.7.0'),
+    fetch('./assets/npcs/dialogos-v16.json?v=1.7.0'),
+    fetch('./assets/economy/shops-v17.json?v=1.7.0')
   ]);
-  if (!mapsResponse.ok || !npcsResponse.ok || !combatResponse.ok || !dialoguesResponse.ok) throw new Error('Não foi possível carregar os catálogos de exploração, NPCs e combate.');
-  const [mapsData, npcsData, combatData, dialoguesData] = await Promise.all([mapsResponse.json(), npcsResponse.json(), combatResponse.json(), dialoguesResponse.json()]);
+  if (!mapsResponse.ok || !npcsResponse.ok || !combatResponse.ok || !dialoguesResponse.ok || !economyResponse.ok) throw new Error('Não foi possível carregar os catálogos de exploração, NPCs, combate e comércio.');
+  const [mapsData, npcsData, combatData, dialoguesData, economyData] = await Promise.all([mapsResponse.json(), npcsResponse.json(), combatResponse.json(), dialoguesResponse.json(), economyResponse.json()]);
   state.explorationMaps = Array.isArray(mapsData.maps) ? mapsData.maps : [];
   state.explorationNpcs = Array.isArray(npcsData.npcs) ? npcsData.npcs : [];
   state.npcDialogueCatalog = { npcs: Array.isArray(dialoguesData.npcs) ? dialoguesData.npcs : [] };
+  state.economyCatalog = { shops: Array.isArray(economyData.shops) ? economyData.shops : [] };
   state.combatCatalog = { monsters: Array.isArray(combatData.monsters) ? combatData.monsters : [], encounters: Array.isArray(combatData.encounters) ? combatData.encounters : [] };
-  if (!state.explorationMaps.length || !state.explorationNpcs.length || !state.npcDialogueCatalog.npcs.length || !state.combatCatalog.encounters.length) throw new Error('Um dos catálogos da plataforma está vazio ou incompleto.');
+  if (!state.explorationMaps.length || !state.explorationNpcs.length || !state.npcDialogueCatalog.npcs.length || !state.combatCatalog.encounters.length || !state.economyCatalog.shops.length) throw new Error('Um dos catálogos da plataforma está vazio ou incompleto.');
 }
 
 function esc(value = '') {
@@ -260,7 +265,7 @@ function updateCharacterBuilder() {
 async function getCharacterAdventureData(characterId) {
   const [progressResult, inventoryResult, abilityResult, itemCatalogResult, abilityCatalogResult] = await Promise.all([
     state.client.from('character_progression_v12').select('xp_total,gold,hp_current,resource_current,talent_points,updated_at').eq('character_id', characterId).single(),
-    state.client.from('character_item_inventory_v12').select('id,item_key,slot_key,quantity,is_equipped,acquired_at').eq('character_id', characterId).order('acquired_at', { ascending: true }),
+    state.client.from('character_item_inventory_v12').select('id,item_key,slot_key,quantity,is_equipped,upgrade_level,acquired_at').eq('character_id', characterId).order('acquired_at', { ascending: true }),
     state.client.from('character_ability_unlocks_v12').select('ability_key,unlocked_at').eq('character_id', characterId),
     state.client.from('character_item_catalog_v12').select('item_key,name,description,item_type,rarity,slot_key,cost,sell_value,attack_bonus,armor_bonus,attribute_bonus,heal_amount,resource_restore,class_key,active').eq('active', true),
     state.client.from('character_ability_catalog_v12').select('ability_key,class_key,name,description,ability_type,level_required,point_cost,resource_cost,cooldown,effect').eq('active', true)
@@ -331,8 +336,7 @@ async function characterAdventureModal(characterId, tab = 'abilities') {
   }
   const xp = xpProgress(data.progress.xp_total);
   const unlockedSet = new Set(data.unlocked.map(item => item.ability_key));
-  const ownedSet = new Set(data.inventory.map(item => item.item_key));
-  const tabButtons = `<div class="adventure-tabs"><button type="button" data-action="adventure-tab" data-tab="abilities" data-id="${characterId}" class="${tab === 'abilities' ? 'active' : ''}">Habilidades</button><button type="button" data-action="adventure-tab" data-tab="inventory" data-id="${characterId}" class="${tab === 'inventory' ? 'active' : ''}">Inventário e loja</button></div>`;
+  const tabButtons = `<div class="adventure-tabs"><button type="button" data-action="adventure-tab" data-tab="abilities" data-id="${characterId}" class="${tab === 'abilities' ? 'active' : ''}">Habilidades</button><button type="button" data-action="adventure-tab" data-tab="inventory" data-id="${characterId}" class="${tab === 'inventory' ? 'active' : ''}">Inventário e equipamentos</button></div>`;
   let body = '';
   if (tab === 'abilities') {
     const cards = data.abilityCatalog.sort((a,b) => a.level_required-b.level_required || a.name.localeCompare(b.name)).map(item => {
@@ -347,18 +351,130 @@ async function characterAdventureModal(characterId, tab = 'abilities') {
     const rows = data.inventory.map(inv => ({ ...inv, item: itemMap.get(inv.item_key) })).filter(row => row.item);
     const inventoryCards = rows.length ? rows.map(row => {
       const item = row.item;
+      const upgradeBadge = Number(row.upgrade_level || 0) > 0 ? `<span class="inventory-upgrade-level">+${Number(row.upgrade_level)} aprim.</span>` : '';
       const actions = [
         item.slot_key ? `<button class="button ${row.is_equipped ? 'button-outline' : 'button-primary'} button-small" data-action="toggle-equipment" data-id="${characterId}" data-inventory="${row.id}" data-equipped="${row.is_equipped ? 'false' : 'true'}">${row.is_equipped ? 'Desequipar' : 'Equipar'}</button>` : '',
-        item.item_type === 'consumable' ? `<button class="button button-outline button-small" data-action="use-consumable" data-id="${characterId}" data-inventory="${row.id}">Usar</button>` : '',
-        !row.is_equipped && item.sell_value > 0 ? `<button class="button button-quiet button-small" data-action="sell-item" data-id="${characterId}" data-inventory="${row.id}">Vender · ${item.sell_value} moedas</button>` : ''
+        item.item_type === 'consumable' ? `<button class="button button-outline button-small" data-action="use-consumable" data-id="${characterId}" data-inventory="${row.id}">Usar</button>` : ''
       ].filter(Boolean).join('');
-      return `<article class="inventory-card"><div class="inventory-card-icon">${({weapon:'⚔',armor:'🛡',accessory:'✧',consumable:'⚗',material:'◈',quest:'✦'})[item.item_type] || '◇'}</div><div class="inventory-card-main"><div class="inventory-card-heading"><strong>${esc(item.name)}</strong><span class="rarity rarity-${item.rarity}">${({common:'Comum',uncommon:'Incomum',rare:'Raro',epic:'Épico',legendary:'Lendário'})[item.rarity] || item.rarity}</span></div><p>${esc(item.description)}</p><small>${row.quantity > 1 ? `Quantidade: ${row.quantity} · ` : ''}${row.is_equipped ? 'Equipado' : item.item_type === 'consumable' ? 'Consumível' : item.slot_key ? 'Não equipado' : 'Item guardado'}</small><div class="inventory-card-actions">${actions}</div></div></article>`;
+      return `<article class="inventory-card"><div class="inventory-card-icon">${({weapon:'⚔',armor:'🛡',accessory:'✧',consumable:'⚗',material:'◈',quest:'✦'})[item.item_type] || '◇'}</div><div class="inventory-card-main"><div class="inventory-card-heading"><strong>${esc(item.name)} ${upgradeBadge}</strong><span class="rarity rarity-${item.rarity}">${({common:'Comum',uncommon:'Incomum',rare:'Raro',epic:'Épico',legendary:'Lendário'})[item.rarity] || item.rarity}</span></div><p>${esc(item.description)}</p><small>${row.quantity > 1 ? `Quantidade: ${row.quantity} · ` : ''}${row.is_equipped ? 'Equipado' : item.item_type === 'consumable' ? 'Consumível' : item.slot_key ? 'Não equipado' : item.item_type === 'material' ? 'Material de fabricação' : 'Item guardado'}</small><div class="inventory-card-actions">${actions}</div></div></article>`;
     }).join('') : '<div class="empty-state">O inventário está vazio.</div>';
-    const buyOptions = data.itemCatalog.filter(item => item.item_type !== 'quest' && (!item.class_key || item.class_key === character.class_key) && (item.slot_key === null || !ownedSet.has(item.item_key))).sort((a,b) => a.cost-b.cost).map(item => `<option value="${item.item_key}">${esc(item.name)} · ${item.cost} moedas${item.slot_key ? ' · equipamento' : ''}</option>`).join('');
-    body = `<div class="inventory-summary"><div><small>MOEDAS</small><strong>${formatXp(data.progress.gold)} <span>ouro</span></strong></div><div><small>ITENS</small><strong>${rows.reduce((sum,row)=>sum+row.quantity,0)}</strong></div><div><small>ATAQUE</small><strong>+${data.loadout.attackBonus}</strong></div><div><small>DEFESA</small><strong>+${data.loadout.armorBonus}</strong></div></div><div class="adventure-section-title"><div><h3>Seus pertences</h3><p>Equipe uma arma, uma armadura e um acessório. Equipamentos alteram os bônus exibidos na ficha e nos testes D20.</p></div></div><div class="inventory-list">${inventoryCards}</div><form class="shop-buy-form" data-form="buy-item"><input type="hidden" name="character_id" value="${characterId}"><div class="field"><label for="shop-item">MERCADORIA DISPONÍVEL</label><select id="shop-item" name="item_key" required>${buyOptions || '<option value="">Nenhum item disponível</option>'}</select></div><div class="shop-buy-controls"><div class="field"><label for="shop-quantity">QUANTIDADE</label><input id="shop-quantity" name="quantity" type="number" min="1" max="20" value="1" required></div><button class="button button-primary" type="submit" ${buyOptions ? '' : 'disabled'}>Comprar item</button></div><small>Os valores e a disponibilidade são validados pelo banco. A loja completa com mercadores por localização será desenvolvida na etapa de comércio.</small></form>`;
+    body = `<div class="inventory-summary"><div><small>MOEDAS</small><strong>${formatXp(data.progress.gold)} <span>ouro</span></strong></div><div><small>ITENS</small><strong>${rows.reduce((sum,row)=>sum+row.quantity,0)}</strong></div><div><small>ATAQUE</small><strong>+${data.loadout.attackBonus}</strong></div><div><small>DEFESA</small><strong>+${data.loadout.armorBonus}</strong></div></div><div class="adventure-section-title"><div><h3>Seus pertences</h3><p>Equipe uma arma, uma armadura e um acessório. Aprimoramentos de forja aparecem ao lado do equipamento.</p></div></div><div class="inventory-list">${inventoryCards}</div><div class="notice">O comércio agora depende da localização. Visite Tovin, Ilyra, Bram ou Edrik para comprar e vender. Para criar e aprimorar equipamentos, visite Maelis na Forja de Valdora.</div>`;
   }
   const footer = '<small class="adventure-footnote">O anfitrião concede XP aos integrantes pela sala da campanha após encontros e missões.</small>'; 
   openModal(`<div class="modal-kicker">${esc(character.name)} · Nível ${xp.level}</div><h2>Desenvolvimento do aventureiro</h2>${tabButtons}<div class="adventure-resource-strip"><span>${formatXp(data.progress.xp_total)} XP</span><span>${data.progress.talent_points} talento(s)</span><span>${formatXp(data.progress.gold)} moedas</span></div>${body}<div class="modal-actions modal-actions-wrap"><button class="button button-quiet" data-action="back-character-sheet" data-id="${characterId}">Voltar à ficha</button>${footer}</div>`, true);
+}
+
+const SHOP_TYPE_LABELS = { market: 'Mercado', forge: 'Forja', apothecary: 'Boticário', relic: 'Coleção de relíquias', mining: 'Entreposto de mineração' };
+const ITEM_TYPE_LABELS = { weapon: 'Arma', armor: 'Armadura', accessory: 'Acessório', consumable: 'Consumível', material: 'Material', quest: 'Missão' };
+const RARITY_LABELS = { common: 'Comum', uncommon: 'Incomum', rare: 'Raro', epic: 'Épico', legendary: 'Lendário' };
+
+
+function itemMaterialSummary(requirements, itemMap, inventoryMap) {
+  return Object.entries(requirements || {}).map(([key, amount]) => {
+    const item = itemMap.get(key);
+    const owned = Number(inventoryMap.get(key)?.quantity || 0);
+    return `${item?.name || key}: ${owned}/${amount}`;
+  }).join(' · ');
+}
+
+async function openNpcShopModal(npcKey) {
+  if (!state.activeCampaign || !state.explorationStatus?.started) throw new Error('Entre em uma campanha e inicie a exploração antes de visitar um comerciante.');
+  if (state.activeCampaign.status !== 'active') throw new Error('Abra a sessão da campanha para realizar compras, vendas ou serviços da forja.');
+  const npc = state.explorationNpcs.find(item => item.key === npcKey);
+  if (!npc) throw new Error('Comerciante não encontrado no catálogo de NPCs.');
+  const shopInfo = state.economyCatalog.shops.find(item => item.npcKey === npcKey);
+  if (!shopInfo) throw new Error('Este NPC não possui estabelecimento nesta versão.');
+  const characterId = explorationMemberCharacter();
+  if (!characterId) throw new Error('Sua conta ainda não possui um personagem nesta companhia.');
+  const [shopResult, progressResult, inventoryResult, catalogResult] = await Promise.all([
+    state.client.from('bpa_shops_v17').select('shop_key,npc_key,map_key,name,description,shop_type,sell_rate,buys_items').eq('shop_key',shopInfo.shopKey).eq('active', true).maybeSingle(),
+    state.client.from('character_progression_v12').select('gold').eq('character_id', characterId).single(),
+    state.client.from('character_item_inventory_v12').select('id,item_key,slot_key,quantity,is_equipped,upgrade_level').eq('character_id', characterId),
+    state.client.from('character_item_catalog_v12').select('item_key,name,description,item_type,rarity,slot_key,cost,sell_value,attack_bonus,armor_bonus,attribute_bonus,heal_amount,resource_restore,class_key,active').eq('active', true)
+  ]);
+  const failed = [shopResult, progressResult, inventoryResult, catalogResult].find(result => result.error);
+  if (failed) throw new Error(failed.error.message || 'Não foi possível carregar o estabelecimento. Confirme se a migração v1.7.0 foi executada.');
+  const shop = shopResult.data;
+  if (!shop || shop.map_key !== state.explorationStatus.active_map_key) throw new Error('Este comerciante não está no cenário atual.');
+  const stockResult = await state.client.from('bpa_shop_stock_v17').select('item_key,unit_price,stock_quantity,min_level').eq('shop_key', shop.shop_key).eq('active', true).order('unit_price');
+  if (stockResult.error) throw stockResult.error;
+  const recipeResult = shop.shop_type === 'forge'
+    ? await state.client.from('bpa_forge_recipes_v17').select('recipe_key,name,description,result_item_key,result_quantity,gold_cost,required_materials,min_level,sort_order').eq('shop_key', shop.shop_key).eq('active', true).order('sort_order')
+    : { data: [], error: null };
+  if (recipeResult.error) throw recipeResult.error;
+  state.shopContext = { npcKey, shopKey: shop.shop_key, characterId };
+  const itemMap = new Map((catalogResult.data || []).map(item => [item.item_key, item]));
+  const inventoryMap = new Map((inventoryResult.data || []).map(item => [item.item_key, item]));
+  const stockCards = (stockResult.data || []).map(stock => {
+    const item = itemMap.get(stock.item_key);
+    if (!item) return '';
+    const compatible = !item.class_key || item.class_key === state.characters.find(c => c.id === characterId)?.class_key;
+    const enoughLevel = Number(state.characters.find(c => c.id === characterId)?.level || 1) >= Number(stock.min_level || 1);
+    const stockLabel = stock.stock_quantity === null ? 'Estoque contínuo' : `${stock.stock_quantity} disponível(is)`;
+    const stockEmpty = stock.stock_quantity !== null && Number(stock.stock_quantity) === 0;
+    const alreadyOwnsGear = Boolean(item.slot_key && inventoryMap.has(item.item_key));
+    const disabled = !compatible || !enoughLevel || alreadyOwnsGear || stockEmpty;
+    const reason = !compatible ? 'Incompatível com sua classe' : !enoughLevel ? `Requer nível ${stock.min_level}` : alreadyOwnsGear ? 'Você já possui este equipamento' : stockEmpty ? 'Sem estoque' : stockLabel;
+    return `<article class="economy-item-card"><div class="economy-item-top"><span class="tag">${ITEM_TYPE_LABELS[item.item_type] || item.item_type}</span><span class="rarity rarity-${item.rarity}">${RARITY_LABELS[item.rarity] || item.rarity}</span></div><h4>${esc(item.name)}</h4><p>${esc(item.description)}</p><div class="economy-item-meta"><strong>${formatXp(stock.unit_price)} moedas</strong><small>${esc(reason)}</small></div><form data-form="shop-purchase" class="economy-buy-form"><input type="hidden" name="character_id" value="${characterId}"><input type="hidden" name="shop_key" value="${esc(shop.shop_key)}"><input type="hidden" name="npc_key" value="${esc(npcKey)}"><input type="hidden" name="item_key" value="${esc(item.item_key)}"><label>Quantidade <input type="number" name="quantity" min="1" max="20" value="1" ${disabled ? 'disabled' : ''}></label><button class="button button-primary button-small" type="submit" ${disabled ? 'disabled' : ''}>Comprar</button></form></article>`;
+  }).join('') || '<p class="muted-copy">Este estabelecimento não possui mercadorias cadastradas.</p>';
+  const inventoryRows = (inventoryResult.data || []).map(inv => ({ ...inv, item: itemMap.get(inv.item_key) })).filter(row => row.item);
+  const saleCards = inventoryRows.filter(row => !row.is_equipped && row.item.item_type !== 'quest' && Number(row.item.sell_value) > 0).map(row => {
+    const unit = calculateShopSalePrice(row.item.sell_value, shop.sell_rate);
+    return `<div class="economy-sale-row"><div><strong>${esc(row.item.name)}</strong><small>${row.quantity} unidade(s) · ${unit} moedas cada</small></div><button class="button button-quiet button-small" data-action="shop-sell" data-inventory="${row.id}" data-shop-key="${esc(shop.shop_key)}" data-npc-key="${esc(npcKey)}">Vender 1</button></div>`;
+  }).join('') || '<p class="muted-copy">Não há itens comuns disponíveis para venda. Itens equipados e objetos de missão não podem ser vendidos.</p>';
+  let forgeSections = '';
+  if (shop.shop_type === 'forge') {
+    const recipeCards = (recipeResult.data || []).map(recipe => {
+      const requirements = itemMaterialSummary(recipe.required_materials, itemMap, inventoryMap);
+      const materialsOk = hasRequiredMaterials(recipe.required_materials, inventoryResult.data || []);
+      const output = itemMap.get(recipe.result_item_key);
+      const levelOk = Number(state.characters.find(c => c.id === characterId)?.level || 1) >= Number(recipe.min_level || 1);
+      const classOk = !output?.class_key || output.class_key === state.characters.find(c => c.id === characterId)?.class_key;
+      const goldOk = canAfford(progressResult.data.gold, recipe.gold_cost || 0);
+      const disabled = !materialsOk || !levelOk || !goldOk || !classOk;
+      return `<article class="economy-recipe-card"><div class="economy-item-top"><span class="tag">Receita · Nv. ${recipe.min_level}</span><strong>${formatXp(recipe.gold_cost)} ouro</strong></div><h4>${esc(recipe.name)}</h4><p>${esc(recipe.description)}</p><small>Produz: ${esc(output?.name || recipe.result_item_key)} × ${recipe.result_quantity}</small><small>Materiais: ${esc(requirements)}</small><button class="button button-primary button-small" data-action="forge-craft" data-recipe-key="${esc(recipe.recipe_key)}" data-shop-key="${esc(shop.shop_key)}" data-npc-key="${esc(npcKey)}" ${disabled ? 'disabled' : ''}>Forjar item</button></article>`;
+    }).join('') || '<p class="muted-copy">Ainda não há receitas nesta estação.</p>';
+    const upgradeCards = inventoryRows.filter(row => row.is_equipped && row.item.slot_key).map(row => {
+      const level = Number(row.upgrade_level || 0);
+      const plan = getEquipmentUpgradePlan(level);
+      const nextLabel = level >= 5 ? 'Aprimoramento máximo' : `Próximo nível +${level + 1}`;
+      const costs = plan ? `${formatXp(plan.gold)} ouro · ${itemMaterialSummary(plan.materials, itemMap, inventoryMap)}` : 'Não disponível';
+      const materialsOk = plan && hasRequiredMaterials(plan.materials, inventoryResult.data || []);
+      const upgradeReady = level < 5 && materialsOk && canAfford(progressResult.data.gold, plan?.gold || 0);
+      return `<div class="economy-upgrade-row"><div><strong>${esc(row.item.name)} · +${level}</strong><small>${esc(nextLabel)} · ${esc(costs)}</small></div><button class="button button-outline button-small" data-action="forge-upgrade" data-inventory="${row.id}" data-shop-key="${esc(shop.shop_key)}" data-npc-key="${esc(npcKey)}" ${upgradeReady ? '' : 'disabled'}>${level >= 5 ? 'No máximo' : 'Aprimorar'}</button></div>`;
+    }).join('') || '<p class="muted-copy">Equipe uma arma, armadura ou acessório para habilitar o aprimoramento.</p>';
+    forgeSections = `<section class="economy-section"><div class="panel-title"><div><h3>Receitas da forja</h3><small>Materiais e moedas são consumidos após validação no Supabase.</small></div></div><div class="economy-grid">${recipeCards}</div></section><section class="economy-section"><div class="panel-title"><div><h3>Aprimorar equipamentos</h3><small>Até +5. Armas recebem ataque, armaduras recebem defesa e acessórios fortalecem seus atributos.</small></div></div><div class="economy-sale-list">${upgradeCards}</div></section>`;
+  }
+  openModal(`<div class="npc-dialogue-head"><img class="npc-dialogue-miniature" src="${esc(npc.miniature || npc.portrait)}" alt="${esc(npc.name)}"><div><div class="modal-kicker">${esc(SHOP_TYPE_LABELS[shop.shop_type] || 'Comércio')} · ${esc(npc.name)}</div><h2>${esc(shop.name)}</h2><small>${esc(state.explorationMaps.find(map => map.key === shop.map_key)?.name || shop.map_key)}</small></div></div><p class="modal-description">${esc(shop.description)}</p><div class="economy-wallet"><span>Saldo do personagem</span><strong>${formatXp(progressResult.data.gold)} moedas</strong></div><section class="economy-section"><div class="panel-title"><div><h3>Mercadorias</h3><small>Estoque e preço definidos por este estabelecimento.</small></div></div><div class="economy-grid">${stockCards}</div></section>${forgeSections}<section class="economy-section"><div class="panel-title"><div><h3>Vender mercadorias</h3><small>Este comerciante paga ${Math.round(Number(shop.sell_rate)*100)}% do valor de venda indicado no catálogo.</small></div></div><div class="economy-sale-list">${saleCards}</div></section><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Fechar estabelecimento</button></div>`, true);
+}
+
+async function sellAtShop(inventoryId, shopKey, npcKey) {
+  const result = await state.client.rpc('bpa_sell_to_shop_v17', {
+    p_campaign_id: state.activeCampaign.id, p_character_id: explorationMemberCharacter(), p_shop_key: shopKey, p_inventory_id: inventoryId, p_quantity: 1
+  });
+  if (result.error) throw result.error;
+  showToast(`Venda concluída: +${formatXp(result.data.gold_received)} moedas.`);
+  await openNpcShopModal(npcKey);
+}
+
+async function forgeCraft(recipeKey, shopKey, npcKey) {
+  const result = await state.client.rpc('bpa_forge_craft_v17', {
+    p_campaign_id: state.activeCampaign.id, p_character_id: explorationMemberCharacter(), p_shop_key: shopKey, p_recipe_key: recipeKey
+  });
+  if (result.error) throw result.error;
+  showToast(`${result.data.item_name} foi produzido na forja.`);
+  await refreshCharacter(explorationMemberCharacter());
+  await openNpcShopModal(npcKey);
+}
+
+async function forgeUpgrade(inventoryId, shopKey, npcKey) {
+  const result = await state.client.rpc('bpa_upgrade_equipment_v17', {
+    p_campaign_id: state.activeCampaign.id, p_character_id: explorationMemberCharacter(), p_shop_key: shopKey, p_inventory_id: inventoryId
+  });
+  if (result.error) throw result.error;
+  showToast(`${result.data.item_name} aprimorado para +${result.data.upgrade_level}.`);
+  await refreshCharacter(explorationMemberCharacter());
+  await openNpcShopModal(npcKey);
 }
 
 function openXpAwardModal(characterId) {
@@ -538,7 +654,7 @@ function renderExplorationPanel() {
   const campaign = state.activeCampaign;
   const isHost = campaign.created_by === state.user.id;
   if (state.explorationError) {
-    return `<section class="panel exploration-panel"><div class="panel-title"><div><div class="eyebrow">Exploração · v1.6.0</div><h2>O mundo aguarda configuração</h2></div><span class="tag">Sistema de exploração</span></div><div class="notice error">${esc(state.explorationError.message || 'Não foi possível carregar a exploração.')}<br>Execute <code>supabase/migration-v1.4.0.sql</code> e, em seguida, o SQL privado de NPCs fornecido separadamente no Supabase. Atualize a sala.</div></section>`;
+    return `<section class="panel exploration-panel"><div class="panel-title"><div><div class="eyebrow">Exploração · v1.7.0</div><h2>O mundo aguarda configuração</h2></div><span class="tag">Sistema de exploração</span></div><div class="notice error">${esc(state.explorationError.message || 'Não foi possível carregar a exploração.')}<br>Execute <code>supabase/migration-v1.4.0.sql</code> e, em seguida, o SQL privado de NPCs fornecido separadamente no Supabase. Atualize a sala.</div></section>`;
   }
   if (!state.explorationStatus?.started) {
     return `<section class="panel exploration-panel"><div class="eyebrow">Exploração do mundo</div><h2>Preparando os caminhos de Aethra…</h2><p class="muted-copy">O cenário e os pontos de interesse serão sincronizados com a companhia.</p></section>`;
@@ -556,7 +672,9 @@ function renderExplorationPanel() {
   const npcCards = npcs.map(npc => {
     const relation = getNpcRelationship(explorationState, npc.key);
     const trustLabel = relation.trust >= 30 ? 'Confiança alta' : relation.trust >= 8 ? 'Confiança crescente' : relation.trust <= -10 ? 'Desconfiança' : 'Conhecendo a companhia';
-    return `<article class="exploration-npc-card"><img class="exploration-npc-miniature" src="${esc(npc.miniature || npc.portrait)}" alt="Miniatura de ${esc(npc.name)}" loading="lazy"><div class="exploration-npc-copy"><span class="eyebrow">${esc(npc.role)}</span><strong>${esc(npc.name)}</strong><small>${esc(npc.faction || npc.location)}</small><p>${esc(npc.publicInfo)}</p><div class="npc-trust-inline"><span>${esc(trustLabel)}</span><strong>${relation.trust}/100</strong></div><div class="npc-trust-track"><i style="width:${Math.max(0,Math.min(100,(relation.trust+100)/2))}%"></i></div><div class="exploration-npc-actions"><button class="button button-primary button-small" data-action="npc-talk" data-npc-key="${esc(npc.key)}">${npcTalked.has(npc.key) ? 'Retomar conversa' : 'Conversar'}</button>${isHost ? `<button class="button button-quiet button-small" data-action="npc-master-notes" data-npc-key="${esc(npc.key)}">Notas do Mestre</button>` : ''}</div></div></article>`;
+    const shopInfo = state.economyCatalog.shops.find(shop => shop.npcKey === npc.key);
+    const shopButton = shopInfo ? `<button class="button button-outline button-small" data-action="visit-shop" data-npc-key="${esc(npc.key)}">${esc(shopInfo.buttonLabel)}</button>` : '';
+    return `<article class="exploration-npc-card"><img class="exploration-npc-miniature" src="${esc(npc.miniature || npc.portrait)}" alt="Miniatura de ${esc(npc.name)}" loading="lazy"><div class="exploration-npc-copy"><span class="eyebrow">${esc(npc.role)}</span><strong>${esc(npc.name)}</strong><small>${esc(npc.faction || npc.location)}</small><p>${esc(npc.publicInfo)}</p><div class="npc-trust-inline"><span>${esc(trustLabel)}</span><strong>${relation.trust}/100</strong></div><div class="npc-trust-track"><i style="width:${Math.max(0,Math.min(100,(relation.trust+100)/2))}%"></i></div><div class="exploration-npc-actions"><button class="button button-primary button-small" data-action="npc-talk" data-npc-key="${esc(npc.key)}">${npcTalked.has(npc.key) ? 'Retomar conversa' : 'Conversar'}</button>${shopButton}${isHost ? `<button class="button button-quiet button-small" data-action="npc-master-notes" data-npc-key="${esc(npc.key)}">Notas do Mestre</button>` : ''}</div></div></article>`;
   }).join('');
   const npcJournal = buildNpcJournal(explorationState);
   const questRows = npcJournal.quests.map(quest => `<article class="npc-journal-entry"><span class="tag">Missão secundária</span><strong>${esc(quest.title)}</strong><small>Origem: ${esc(quest.npc_name || 'NPC')} · ${esc(quest.status === 'active' ? 'Em andamento' : quest.status)}</small><p>${esc(quest.description)}</p></article>`).join('');
@@ -757,7 +875,7 @@ async function playExplorationDice(result, title) {
   document.body.append(overlay);
   const resultHtml = `<div class="v426-universal-final"><span>${successLabel}</span><strong>${roll.total}</strong><small>D20 ${roll.natural} · Bônus ${formatModifier(roll.bonus)} · ${esc(roll.skill_key || 'Perícia')} · CD ${roll.dc}</small></div>`;
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.6.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.7.0');
     await diceModule.play(overlay,{dice:[{sides:20,value:Number(roll.natural)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(title||'Investigação'),kicker:`${String(roll.skill_key||'PERÍCIA').toUpperCase()} · ${String(roll.character_name||'AVENTUREIRO').toUpperCase()}`,seed:(Date.now() ^ Number(roll.natural)*997)>>>0,resultHtml});
   } catch (error) {
     console.error('Animação D20 de exploração indisponível:',error);
@@ -1141,7 +1259,7 @@ async function submitRollCheck(form) {
   overlay.setAttribute('aria-label', `Resultado de teste: ${naturalLabel}`);
   document.body.append(overlay);
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.6.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.7.0');
     await diceModule.play(overlay, {
       dice: result.rolls.map(value => ({ sides: 20, value })),
       theme: String(data.get('theme') || 'ixalan'),
@@ -1235,6 +1353,27 @@ async function submitItemPurchase(form) {
   }
   showToast(`Compra concluída. Saldo: ${formatXp(result.data.gold_remaining)} moedas.`);
   await reloadAdventure(characterId, 'inventory');
+}
+
+async function submitShopPurchase(form) {
+  const data = new FormData(form);
+  const characterId = String(data.get('character_id') || '');
+  const shopKey = String(data.get('shop_key') || '');
+  const npcKey = String(data.get('npc_key') || '');
+  const itemKey = String(data.get('item_key') || '');
+  const quantity = Number(data.get('quantity'));
+  if (!characterId || !shopKey || !itemKey || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) throw new Error('Confira o item e a quantidade da compra.');
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true; button.textContent = 'Concluindo…';
+  const result = await state.client.rpc('bpa_purchase_from_shop_v17', {
+    p_campaign_id: state.activeCampaign.id, p_character_id: characterId, p_shop_key: shopKey, p_item_key: itemKey, p_quantity: quantity
+  });
+  if (result.error) {
+    const note = document.createElement('div'); note.className = 'notice error'; note.textContent = result.error.message;
+    form.prepend(note); button.disabled = false; button.textContent = 'Comprar'; return;
+  }
+  showToast(`Compra concluída: ${result.data.item_name} × ${result.data.quantity}. Saldo: ${formatXp(result.data.gold_remaining)} moedas.`);
+  await openNpcShopModal(npcKey);
 }
 
 async function submitCreateCampaign(form) {
@@ -1348,6 +1487,10 @@ async function handleAction(action, button) {
     case 'toggle-equipment': await toggleCharacterEquipment(button.dataset.id, button.dataset.inventory, button.dataset.equipped === 'true'); break;
     case 'use-consumable': await useCharacterConsumable(button.dataset.id, button.dataset.inventory); break;
     case 'sell-item': await sellCharacterItem(button.dataset.id, button.dataset.inventory); break;
+    case 'visit-shop': await openNpcShopModal(button.dataset.npcKey); break;
+    case 'shop-sell': await sellAtShop(button.dataset.inventory, button.dataset.shopKey, button.dataset.npcKey); break;
+    case 'forge-craft': await forgeCraft(button.dataset.recipeKey, button.dataset.shopKey, button.dataset.npcKey); break;
+    case 'forge-upgrade': await forgeUpgrade(button.dataset.inventory, button.dataset.shopKey, button.dataset.npcKey); break;
     case 'edit-character': if (!state.user) authModal('login'); else createCharacterModal(button.dataset.id); break;
     case 'roll-check': await rollCheckModal(button.dataset.id, button.dataset.attribute || 'forca'); break;
     case 'create-campaign': if (!state.user) authModal('login'); else createCampaignModal(); break;
@@ -1449,7 +1592,7 @@ modalRoot.addEventListener('click', async event => {
     }
     return;
   }
-  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-choice','npc-reopen','npc-master-notes','start-combat'].includes(action)) {
+  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-choice','npc-reopen','npc-master-notes','start-combat','visit-shop','shop-sell','forge-craft','forge-upgrade'].includes(action)) {
     if (state.busy) return;
     state.busy = true;
     try { await handleAction(action, actionTarget); } catch (error) { console.error(error); showToast(error.message || 'Não foi possível concluir a operação.', 'error'); }
@@ -1490,6 +1633,7 @@ modalRoot.addEventListener('submit', async event => {
       case 'roll-check': await submitRollCheck(form); break;
       case 'xp-award': await submitXpAward(form); break;
       case 'buy-item': await submitItemPurchase(form); break;
+      case 'shop-purchase': await submitShopPurchase(form); break;
       case 'create-campaign': await submitCreateCampaign(form); break;
       case 'join-campaign': await submitJoinCampaign(form); break;
     }

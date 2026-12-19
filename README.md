@@ -1,8 +1,8 @@
-# Batalha por Aethra — v1.6.0
+# Batalha por Aethra — v1.7.0
 
-**RPG cooperativo de fantasia com Mestre Virtual.** Esta versão aprofunda a interação com os NPCs e conecta conversas, confiança, pistas e pedidos ao estado compartilhado da exploração. O projeto permanece independente de **Reino de Aethra — RPG de Mesa**: não reutiliza código, banco de dados, campanhas ou credenciais desse projeto.
+**RPG cooperativo de fantasia com Mestre Virtual.** Esta versão acrescenta comércio por localização, lojas vinculadas a NPCs, forja com receitas, venda de mercadorias e aprimoramento de equipamentos até +5. O projeto permanece independente de **Reino de Aethra — RPG de Mesa**: não reutiliza código, banco de dados, campanhas ou credenciais desse projeto.
 
-## Novidades da v1.6.0 — NPCs, diálogos e exploração
+## Funcionalidades atuais — v1.7.0
 
 - **12 NPCs integrados** aos mapas existentes, com retrato/miniatura, função, facção, espécie e idade aparente, aparência, informações públicas, diálogo inicial, serviços e tags.
 - **48 escolhas de diálogo** (quatro por NPC), com respostas narrativas específicas para sucesso e falha, assuntos únicos e requisitos de confiança em conversas delicadas.
@@ -28,7 +28,7 @@ A **biblioteca de livros digitais** permanece planejada para depois da conclusã
 ## Estrutura principal
 
 ```text
-Batalha-por-Aethra-v1.6.0/
+Batalha-por-Aethra-v1.7.0/
 ├── index.html / app.js / styles.css / dados.html
 ├── assets/
 │   ├── exploration/maps.json
@@ -37,7 +37,9 @@ Batalha-por-Aethra-v1.6.0/
 │   ├── miniatures/                 # classes, monstros, chefes e NPCs
 │   └── js/npc-dialogue-rules.js
 ├── supabase/migration-v1.6.0.sql
+├── supabase/migration-v1.7.0.sql
 ├── docs/NPCS-DIALOGOS-E-EXPLORACAO-V1.6.0.md
+├── docs/LOJAS-FORJA-INVENTARIO-E-EQUIPAMENTOS-V1.7.0.md
 ├── GUIA-DE-ATUALIZACAO-V1.6.0.md
 ├── CHECKLIST-PUBLICACAO-V1.6.0.md
 └── tests/
@@ -90,3 +92,33 @@ npm run check
 ```
 
 Os testes verificam sintaxe JS, catálogos, vínculos dos 12 NPCs, 48 escolhas, regras de confiança, registro de pistas e estrutura da migração. Eles não substituem um teste real no Supabase do usuário, com mestre e jogadores conectados em navegadores distintos.
+
+
+## v1.7.0 — Lojas, forjas, inventário e equipamentos
+
+A v1.7.0 transforma o inventário e a compra básica da v1.2 em um sistema de comércio por localização. Os estabelecimentos são vinculados aos NPCs e mapas ativos da campanha:
+
+- Tovin — Mercado da Praça de Valdora: suprimentos, armas e venda de mercadorias.
+- Maelis — Forja de Valdora: equipamentos, receitas e aprimoramento de peças.
+- Ilyra — Banca de ervas do Bosque das Vozes: poções, antídotos e reagentes.
+- Bram — Entreposto da Mina de Ferro Sombrio: minério, barras e materiais.
+- Edrik — Coleção das Ruínas da Torre Partida: relíquias e acessórios raros.
+
+A economia inclui estoque por estabelecimento, preços específicos, limite de quantidade, restrição por nível/classe, venda de itens não equipados, fabricação por receitas e aprimoramento de equipamento de +1 até +5. Armas recebem bônus de ataque, armaduras recebem defesa e acessórios melhoram atributos em patamares de aprimoramento.
+
+### Atualizar do Supabase v1.6.0 para v1.7.0
+
+1. Faça backup do banco.
+2. Confirme que as migrações até v1.6.0 foram concluídas e que o seed privado de NPCs da v1.4.0 já foi aplicado.
+3. Execute uma única vez `supabase/migration-v1.7.0.sql` no SQL Editor do projeto exclusivo de Batalha por Aethra.
+4. Não execute novamente as migrações anteriores.
+
+O SQL cria tabelas próprias de lojas, estoque e receitas. As operações passam por RPCs `SECURITY DEFINER`, que verificam o personagem, a participação na campanha, a sessão ativa e o mapa atual. Não é necessário criar novas tabelas no Realtime; as compras e serviços são registrados no histórico de exploração já sincronizado.
+
+### Atualizar o GitHub Pages
+
+Extraia o pacote v1.7.0 e mescle seu conteúdo na raiz do repositório. Substitua os arquivos correspondentes e preserve `config.js`. Não publique chaves administrativas ou seeds privados.
+
+### Fluxo de uso
+
+Abra uma sessão e inicie a exploração. Vá ao mapa onde o comerciante se encontra e clique em **Visitar mercado**, **Abrir forja**, **Visitar boticário**, **Ver entreposto** ou **Ver relíquias** no cartão do NPC. Compras e vendas atualizam o ouro e o inventário; na forja, reúna materiais e ouro para produzir ou aprimorar equipamentos.

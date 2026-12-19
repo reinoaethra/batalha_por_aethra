@@ -42,3 +42,16 @@ test('equipamento soma bônus apenas de itens equipados', () => {
   assert.equal(equipmentAttributeBonus(loadout, 'forca'), 1);
   assert.equal(equipmentAttributeBonus(loadout, 'destreza'), 0);
 });
+
+test('aprimoramentos de equipamentos somam bônus aos itens equipados', () => {
+  const inventory = [{ item_key: 'blade', is_equipped: true, upgrade_level: 3 }, { item_key: 'coat', is_equipped: true, upgrade_level: 2 }, { item_key: 'ring', is_equipped: true, upgrade_level: 4 }];
+  const catalog = [
+    { item_key: 'blade', item_type: 'weapon', attack_bonus: 1, armor_bonus: 0, attribute_bonus: {} },
+    { item_key: 'coat', item_type: 'armor', attack_bonus: 0, armor_bonus: 1, attribute_bonus: {} },
+    { item_key: 'ring', item_type: 'accessory', attack_bonus: 0, armor_bonus: 0, attribute_bonus: { sabedoria: 1 } }
+  ];
+  const loadout = summarizeLoadout(inventory, catalog);
+  assert.equal(loadout.attackBonus, 4);
+  assert.equal(loadout.armorBonus, 3);
+  assert.equal(loadout.attributeBonus.sabedoria, 3);
+});
