@@ -13,7 +13,12 @@ const required = [
   'assets/portraits/npc-asha.webp', 'tests/character-rules.test.mjs', 'tests/adventure-rules.test.mjs', 'supabase/migration-v1.2.0.sql', 'supabase/migration-v1.3.0.sql',
   'assets/js/narrative-rules.js', 'tests/narrative-rules.test.mjs',
   'supabase/migration-v1.4.0.sql', 'assets/exploration/maps.json', 'assets/npcs/catalogo-publico.json',
-  'tests/exploration-assets.test.mjs'
+  'tests/exploration-assets.test.mjs',
+  'assets/miniatures/catalogo-miniaturas.json',
+  'assets/miniatures/npcs/npc-aldren-voss.png',
+  'assets/miniatures/classes/warrior.png',
+  'assets/miniatures/monsters/monster-vharzun.png',
+  'assets/miniatures/bosses/boss-dragon.svg'
 ];
 for (const file of required) await access(join(root, file));
 const app = await readFile(join(root, 'app.js'), 'utf8');
@@ -75,4 +80,8 @@ assert.match(narrativeSql, /valdor_approach/);
 const explorationSql = await readFile(join(root, 'supabase/migration-v1.4.0.sql'), 'utf8');
 assert.match(explorationSql, /bpa_explore_action_v14/);
 assert.match(explorationSql, /bpa_npc_private_v14/);
+const miniCatalog = JSON.parse(await readFile(join(root, 'assets/miniatures/catalogo-miniaturas.json'), 'utf8'));
+assert.equal(miniCatalog.classes.length, 9, 'Devem existir 9 miniaturas de classes.');
+assert.equal(miniCatalog.monsters_png.length, 32, 'Devem existir 32 miniaturas PNG de monstros.');
+assert.equal(miniCatalog.npcs.length, 12, 'Devem existir miniaturas/tokens para os 12 NPCs.');
 console.log(`OK: ${required.length} arquivos obrigatórios, ${stl.length} modelos STL e módulos v1.2, v1.3 e v1.4 presentes.`);

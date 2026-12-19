@@ -273,14 +273,16 @@ begin
       when 'atuacao' then 'carisma' when 'enganacao' then 'carisma' when 'intimidacao' then 'carisma' when 'persuasao' then 'carisma'
       else 'sabedoria' end;
     v_bonus:=floor(((v_character.attributes->>v_attribute)::numeric-10)/2)::integer;
-    if case v_character.class_key
-      when 'guardiao' then v_skill in ('atletismo','intimidacao')
-      when 'arcanista' then v_skill in ('arcanismo','historia','investigacao')
-      when 'explorador' then v_skill in ('furtividade','investigacao','percepcao','sobrevivencia')
-      when 'oraculo' then v_skill in ('intuicao','medicina','percepcao','persuasao')
-      when 'duelista' then v_skill in ('acrobacia','atletismo','enganacao')
-      when 'artifice' then v_skill in ('arcanismo','investigacao','natureza','prestidigitacao')
-      else false end then v_bonus:=v_bonus+2; end if;
+    if
+      (v_character.class_key='guardiao' and v_skill in ('atletismo','intimidacao'))
+      or (v_character.class_key='arcanista' and v_skill in ('arcanismo','historia','investigacao'))
+      or (v_character.class_key='explorador' and v_skill in ('furtividade','investigacao','percepcao','sobrevivencia'))
+      or (v_character.class_key='oraculo' and v_skill in ('intuicao','medicina','percepcao','persuasao'))
+      or (v_character.class_key='duelista' and v_skill in ('acrobacia','atletismo','enganacao'))
+      or (v_character.class_key='artifice' and v_skill in ('arcanismo','investigacao','natureza','prestidigitacao'))
+    then
+      v_bonus:=v_bonus+2;
+    end if;
     begin
       select coalesce(sum(coalesce((cat.attribute_bonus->>v_attribute)::integer,0)),0)::integer into v_gear
       from public.character_item_inventory_v12 inv

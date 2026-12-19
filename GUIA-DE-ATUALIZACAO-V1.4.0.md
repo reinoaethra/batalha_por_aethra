@@ -9,13 +9,11 @@ Esta atualização parte da v1.3.0, incluindo a migração v1.3.0 corrigida que 
 3. Não altere nem substitua `config.js`; ele contém a URL e a chave pública do projeto Supabase.
 4. Confirme que o banco utilizado é o do **Batalha por Aethra**, separado do Reino de Aethra — RPG de Mesa.
 
-## 2. Atualizar o Supabase
+## 2. Supabase — situação desta atualização final
 
-Abra o SQL Editor do projeto Batalha por Aethra.
+A migração v1.4.0 corrigida já foi executada com sucesso na atualização anterior. **Não execute novamente `migration-v1.4.0.sql` nem o seed privado se eles já foram executados com sucesso.** A inclusão de miniaturas é composta por arquivos estáticos e pelo campo `miniature` no catálogo público JSON, portanto não exige alterações no Supabase.
 
-1. Execute uma única vez `supabase/migration-v1.4.0.sql`.
-2. Baixe o arquivo separado `Batalha-por-Aethra-v1.4.0-SEED-PRIVADO-NPCs.sql` e execute seu conteúdo uma única vez no SQL Editor. Esse arquivo é fornecido separadamente do ZIP público.
-3. Confira se as duas execuções terminaram sem erro.
+O arquivo `supabase/migration-v1.4.0.sql` incluído neste pacote contém a versão corrigida para referência/histórico. Ele não deve ser reexecutado em um banco já atualizado.
 
 **Muito importante sobre o arquivo privado:** `Batalha-por-Aethra-v1.4.0-SEED-PRIVADO-NPCs.sql` contém motivações ocultas, segredos e orientações de confiança dos NPCs. Ele deve ser usado somente no SQL Editor. Não o envie ao GitHub Pages nem o mantenha em um repositório público. O arquivo é separado e não está incluído no ZIP público.
 
@@ -34,6 +32,7 @@ Extraia o pacote e copie para a raiz do repositório os arquivos e pastas da v1.
 - `assets/exploration/`
 - `assets/maps/imagens/`
 - `assets/npcs/` (catálogo público e retratos)
+- `assets/miniatures/` (miniaturas de classes, monstros, chefes e tokens dos NPCs)
 - `supabase/migration-v1.4.0.sql` e demais arquivos públicos de documentação/histórico, se você mantém a pasta `supabase/` no repositório. Não envie o SQL privado separado.
 
 Preserve `config.js` e as demais pastas `assets/` existentes, incluindo retratos antigos, dados 3D e regras de personagem. Não copie nem publique o arquivo SQL privado separado.
@@ -53,7 +52,11 @@ Publique o commit no GitHub Pages. No computador, recarregue com `Ctrl + F5`; no
 9. Em **Personagens neste local**, selecione **Conversar** para abrir as informações públicas e o diálogo inicial de um NPC.
 10. O anfitrião pode abrir **Notas do Mestre** para consultar personalidade, voz, motivação, segredo e instruções de confiança. Essas notas não são mostradas aos jogadores.
 
-## 5. Testes locais
+## 5. Miniaturas incluídas
+
+A aplicação agora carrega `npc.miniature` nos cartões de NPC e na janela de diálogo, com fallback automático para o retrato. As miniaturas de classes, monstros e chefes ficam organizadas em `assets/miniatures/` para uso pelos próximos módulos de combate. Os tokens dos NPCs são assets 2D derivados dos retratos existentes; não são modelos GLB/OBJ/STL.
+
+## 6. Testes locais
 
 Com Node.js instalado, execute:
 
@@ -62,15 +65,16 @@ npm install
 npm run check
 ```
 
-O teste valida os motores anteriores, os novos catálogos, a presença dos dez mapas e doze retratos, a ausência de campos privados no JSON público e as novas RPCs da migração.
+O teste valida os motores anteriores, os dez mapas, doze retratos e tokens de NPC, a organização das miniaturas de classes/monstros/chefes, a ausência de campos privados no JSON público e as RPCs da migração.
 
-## 6. Observações dos assets enviados
+## 7. Observações dos assets enviados
 
 - Os dez mapas mantêm a grade configurada em 32 colunas × 18 linhas e 1,5 m por célula.
 - As imagens recebidas têm 1344 × 756 pixels. Elas são adequadas à exploração atual, mas imagens de maior resolução serão melhores se o mapa for ampliado futuramente para combate tático.
-- Os retratos individuais dos doze NPCs foram copiados para `assets/npcs/retratos/`.
-- Retratos e futuras miniaturas táticas têm funções distintas. Esta versão usa retratos nos diálogos; ainda não utiliza miniaturas no tabuleiro de combate.
+- Os retratos individuais dos doze NPCs permanecem em `assets/npcs/retratos/`.
+- Os doze tokens de NPC ficam em `assets/miniatures/npcs/` e são mostrados nos cartões e nas janelas de diálogo.
+- As miniaturas de classes e monstros foram organizadas para reaproveitamento nos próximos módulos. Esta versão ainda não implementa movimentação de peças nem combate tático.
 
-## Reversão
+## 8. Reversão
 
 Se surgir um problema, restaure `index.html`, `app.js` e `styles.css` da versão anterior pelo histórico do GitHub. Preserve `config.js`, os assets antigos e os dados Supabase. Não remova as tabelas v1.4.0 sem exportar e avaliar o estado de exploração das campanhas.

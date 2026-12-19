@@ -9,7 +9,7 @@
 - Ações de observar, examinar, procurar e interagir.
 - Investigação D20 com CDs, perícias, modificadores de atributo, proficiência de classe e bônus de equipamentos equipados.
 - Descobertas ocultas, registros de exploração, flags narrativas e atualizações de progresso das missões.
-- Doze NPCs com retratos individuais, localização, facção, informações públicas, diálogo inicial, serviços e tags.
+- Doze NPCs com retratos individuais, tokens/miniaturas próprias na interface de exploração, localização, facção, informações públicas, diálogo inicial, serviços e tags.
 - Notas privadas de NPC — personalidade, voz, motivação, segredo e orientações de confiança — protegidas no Supabase e consultáveis apenas pelo anfitrião.
 - Troca de cenário pelo anfitrião e sincronização das descobertas com a companhia.
 
@@ -33,6 +33,10 @@ Batalha-por-Aethra-v1.4.0/
 │   ├── maps/imagens/                # 10 cenários ilustrados
 │   ├── npcs/catalogo-publico.json   # apenas dados públicos dos NPCs
 │   ├── npcs/retratos/               # 12 retratos individuais
+│   ├── miniatures/classes/          # 9 miniaturas PNG de classes
+│   ├── miniatures/monsters/         # 32 miniaturas PNG + SVGs vetoriais
+│   ├── miniatures/npcs/             # 12 tokens individuais de NPC
+│   └── miniatures/bosses/           # 4 SVGs de chefes
 │   ├── js/                          # regras de personagem, aventura e dados 3D
 │   └── dice/                        # modelos de dados
 ├── supabase/
@@ -46,11 +50,11 @@ Batalha-por-Aethra-v1.4.0/
 
 ## Instalação e atualização
 
-Siga integralmente `GUIA-DE-ATUALIZACAO-V1.4.0.md`. Em resumo: execute no Supabase `migration-v1.4.0.sql` e, depois, o arquivo separado `Batalha-por-Aethra-v1.4.0-SEED-PRIVADO-NPCs.sql`. **Não execute novamente as migrações v1.0.0, v1.1.0, v1.2.0 ou v1.3.0.**
+Siga integralmente `GUIA-DE-ATUALIZACAO-V1.4.0.md`. A migração corrigida `supabase/migration-v1.4.0.sql` está incluída como referência. Como ela já foi executada com sucesso na atualização anterior, **não execute SQL novamente para instalar as miniaturas**. O pacote acrescenta arquivos estáticos e o campo público `miniature` no catálogo JSON; não há alteração de banco necessária.
 
 Atenção: o arquivo separado `Batalha-por-Aethra-v1.4.0-SEED-PRIVADO-NPCs.sql` contém segredos narrativos e instruções privadas dos NPCs. Use-o somente no SQL Editor do Supabase; nunca o publique no GitHub Pages ou em repositório público. Ele não está dentro do ZIP público da atualização. O ZIP também não substitui seu `config.js` configurado.
 
-No GitHub Pages, publique os arquivos do site e as pastas públicas `assets/exploration/`, `assets/maps/` e `assets/npcs/`. Preserve o `config.js` existente e os assets anteriores.
+No GitHub Pages, publique os arquivos do site e as pastas públicas `assets/exploration/`, `assets/maps/`, `assets/npcs/` e `assets/miniatures/`. Preserve o `config.js` existente e os assets anteriores.
 
 ## Segurança dos NPCs
 
@@ -72,7 +76,7 @@ O conjunto testa os motores de regras existentes e valida a estrutura dos catál
 ## Limites conhecidos da v1.4.0
 
 - As imagens de mapa recebidas têm 1344 × 756 pixels (16:9). São utilizadas nesta etapa, mas uma resolução maior será preferível para zoom tático detalhado.
-- Os retratos de NPC são usados nas conversas e painéis narrativos. Miniaturas de combate e peças STL/GLB ainda não foram integradas ao tabuleiro tático.
+- As miniaturas PNG de classes e monstros estão organizadas em pastas próprias. Os 12 NPCs agora possuem tokens visuais no painel de exploração e na janela de diálogo. Os tokens foram derivados dos retratos oficiais; não são malhas 3D editáveis nem esculturas de corpo inteiro. A v1.4.0 ainda não implementa movimentação de miniaturas em combate no tabuleiro tático.
 - A v1.4.0 não inclui combate automático, movimentação de miniaturas, lojas com transações completas ou improvisação livre por IA. Os serviços dos NPCs ficam cadastrados como interações narrativas para integração em etapas seguintes.
 - A biblioteca de livros digitais continua adiada até a conclusão da plataforma, conforme o planejamento do projeto.
 

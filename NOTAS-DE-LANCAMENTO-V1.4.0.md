@@ -9,7 +9,10 @@ A v1.4.0 adiciona a primeira camada jogável de exploração persistente ao Mest
 - 10 mapas ilustrados enviados pelo usuário, com nomes, categorias, descrições, grade 32 × 18 e escala de 1,5 m por célula.
 - Marcadores clicáveis para entradas, pistas, perigos, objetivos e pontos de interesse.
 - Marcadores ocultos que só aparecem depois de uma busca bem-sucedida.
-- 12 NPCs com retratos individuais, identificação, localização, facção, informações públicas, diálogo inicial, serviços e tags.
+- 12 NPCs com retratos individuais, tokens/miniaturas visuais vinculados ao catálogo, identificação, localização, facção, informações públicas, diálogo inicial, serviços e tags.
+- 9 miniaturas PNG de classes e 32 miniaturas PNG de monstros reaproveitadas do pacote enviado.
+- 23 SVGs de monstros e 4 SVGs de chefes preservados e organizados em pastas próprias.
+- 12 tokens 2D de NPC derivados dos retratos públicos, exibidos nos cartões e nas janelas de diálogo.
 - Notas privadas dos NPCs separadas do catálogo público e acessíveis somente ao anfitrião por RPC.
 
 ### Sistema D20 de investigação
@@ -30,4 +33,4 @@ A v1.4.0 adiciona a primeira camada jogável de exploração persistente ao Mest
 
 ### Limites desta versão
 
-A v1.4.0 ainda não inclui o tabuleiro tático, movimentação de miniaturas, combate automático ou geração livre de cenas por IA. Os marcadores são referências de exploração e não ocupam o lugar das miniaturas de combate. Os mapas recebidos têm 1344 × 756 pixels (16:9); são utilizados nesta versão, mas estão abaixo da recomendação anterior de 1920 × 1080 para tabuleiros com zoom detalhado.
+A v1.4.0 ainda não inclui o tabuleiro tático, movimentação de miniaturas ou combate automático. As miniaturas recebidas ficam organizadas como assets para os próximos módulos. Os tokens dos NPCs são representações 2D derivados dos retratos do catálogo; não são malhas GLB/GLTF/OBJ/STL de corpo inteiro. Os marcadores são referências de exploração e não ocupam o lugar das miniaturas de combate. Os mapas recebidos têm 1344 × 756 pixels (16:9); são utilizados nesta versão, mas estão abaixo da recomendação anterior de 1920 × 1080 para tabuleiros com zoom detalhado.

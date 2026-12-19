@@ -25,6 +25,8 @@ for (const map of mapsData.maps) {
 for (const npc of npcData.npcs) {
   assert.ok(npc.name && npc.role && npc.mapKey && npc.publicInfo && npc.openingDialogue);
   await access(join(root, npc.portrait.replace(/^\.\//, '')));
+  assert.ok(npc.miniature, `Miniatura ausente em ${npc.name}`);
+  await access(join(root, npc.miniature.replace(/^\.\//, '')));
   for (const forbidden of ['secret', 'trust', 'personality', 'voice', 'goal']) {
     assert.equal(Object.hasOwn(npc, forbidden), false, `Campo privado ${forbidden} vazou para ${npc.name}.`);
   }
@@ -39,6 +41,7 @@ assert.match(sql, /bpa_npc_private_v14/i);
 assert.match(sql, /secret text not null/i);
 assert.match(sql, /trust_guide text not null/i);
 assert.match(app, /data-action="search-exploration-area"/);
+assert.match(app, /npc\.miniature \|\| npc\.portrait/);
 assert.match(app, /bpa_record_npc_talk_v14/);
 assert.match(app, /bpa_get_npc_master_notes_v14/);
 assert.doesNotMatch(JSON.stringify(npcData), /não revelar espontaneamente|segredo|secret/i);
