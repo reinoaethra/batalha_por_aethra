@@ -1,0 +1,143 @@
+{
+  "version": "1.4.0-final",
+  "source": "minis.rar enviado pelo usuário + retratos já existentes no catálogo público de NPCs",
+  "note": "Os PNGs de classes/monstros são miniaturas 2D renderizadas com aparência de escultura. Os NPCs receberam tokens de retrato em relevo com pedestal, derivados dos retratos já presentes no projeto. Não há malhas 3D GLB/OBJ/STL de NPCs neste pacote.",
+  "classes": [
+    "arcane.png",
+    "assassin.png",
+    "cleric.png",
+    "druid.png",
+    "paladin.png",
+    "ranger.png",
+    "summoner.png",
+    "warrior-axe.png",
+    "warrior.png"
+  ],
+  "monsters_png": [
+    "monster-acolito-solar.png",
+    "monster-aranha-umbrafunda.png",
+    "monster-arauto-vazio.png",
+    "monster-arconte-solar.png",
+    "monster-campeao-orc.png",
+    "monster-caranguejo-coral.png",
+    "monster-cavaleiro-solar.png",
+    "monster-colosso-sal.png",
+    "monster-colosso-umbra.png",
+    "monster-cultista-cinzento.png",
+    "monster-devorador-mare.png",
+    "monster-draco-niveriano.png",
+    "monster-drakthar.png",
+    "monster-escorpiao-solar.png",
+    "monster-espectro-ruptura.png",
+    "monster-general-cinzas.png",
+    "monster-goblin.png",
+    "monster-golem-basalto.png",
+    "monster-guardiao-raiz.png",
+    "monster-lobo-cinzento.png",
+    "monster-mariposa-veu.png",
+    "monster-quimera-carmesim.png",
+    "monster-rainha-cristal.png",
+    "monster-revenante-geada.png",
+    "monster-sabueso-brasas.png",
+    "monster-saqueador-afogado.png",
+    "monster-sentinela-cristal.png",
+    "monster-sereia-abissal.png",
+    "monster-serpe-tempestade.png",
+    "monster-tita-primordial.png",
+    "monster-vharzun.png",
+    "monster-vigia-ruinas.png"
+  ],
+  "monsters_svg": [
+    "monster-acolito-solar.svg",
+    "monster-arauto-vazio.svg",
+    "monster-arconte-solar.svg",
+    "monster-caranguejo-coral.svg",
+    "monster-colosso-sal.svg",
+    "monster-colosso-umbra.svg",
+    "monster-devorador-mare.svg",
+    "monster-draco-niveriano.svg",
+    "monster-escorpiao-solar.svg",
+    "monster-general-cinzas.svg",
+    "monster-goblin-cinzas.svg",
+    "monster-guardiao-raiz.svg",
+    "monster-mariposa-veu.svg",
+    "monster-quimera-carmesim.svg",
+    "monster-rainha-cristal.svg",
+    "monster-revenante-geada.svg",
+    "monster-sabueso-brasas.svg",
+    "monster-saqueador-afogado.svg",
+    "monster-sentinela-cristal.svg",
+    "monster-serpe-tempestade.svg",
+    "monster-tita-primordial.svg",
+    "monster-vharzun.svg",
+    "monster-vigia-ruinas.svg"
+  ],
+  "bosses_svg": [
+    "boss-chimera.svg",
+    "boss-colossus.svg",
+    "boss-dragon.svg",
+    "boss-general.svg"
+  ],
+  "npcs": [
+    {
+      "key": "aldren-voss",
+      "name": "Aldren Voss",
+      "miniature": "./assets/miniatures/npcs/npc-aldren-voss.png"
+    },
+    {
+      "key": "maelis-thorn",
+      "name": "Maelis Thorn",
+      "miniature": "./assets/miniatures/npcs/npc-maelis-thorn.png"
+    },
+    {
+      "key": "tovin-pinhafina",
+      "name": "Tovin Pinhafina",
+      "miniature": "./assets/miniatures/npcs/npc-tovin-pinhafina.png"
+    },
+    {
+      "key": "serena-vale",
+      "name": "Serena Vale",
+      "miniature": "./assets/miniatures/npcs/npc-serena-vale.png"
+    },
+    {
+      "key": "ilyra-nascente",
+      "name": "Ilyra Nascente",
+      "miniature": "./assets/miniatures/npcs/npc-ilyra-nascente.png"
+    },
+    {
+      "key": "bram-cordaferro",
+      "name": "Bram Cordaferro",
+      "miniature": "./assets/miniatures/npcs/npc-bram-cordaferro.png"
+    },
+    {
+      "key": "neris",
+      "name": "Neris",
+      "miniature": "./assets/miniatures/npcs/npc-neris.png"
+    },
+    {
+      "key": "irmao-caldus",
+      "name": "Irmão Caldus",
+      "miniature": "./assets/miniatures/npcs/npc-irmao-caldus.png"
+    },
+    {
+      "key": "vexa-cinzafolha",
+      "name": "Vexa Cinzafolha",
+      "miniature": "./assets/miniatures/npcs/npc-vexa-cinzafolha.png"
+    },
+    {
+      "key": "garruk",
+      "name": "Garruk",
+      "miniature": "./assets/miniatures/npcs/npc-garruk.png"
+    },
+    {
+      "key": "dama-odrana",
+      "name": "Dama Odrana",
+      "miniature": "./assets/miniatures/npcs/npc-dama-odrana.png"
+    },
+    {
+      "key": "edrik-sem-sombra",
+      "name": "Edrik Sem-Sombra",
+      "miniature": "./assets/miniatures/npcs/npc-edrik-sem-sombra.png"
+    }
+  ]
+}

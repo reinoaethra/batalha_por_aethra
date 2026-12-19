@@ -22,7 +22,8 @@
         "desaparecimentos"
       ],
       "portrait": "./assets/npcs/retratos/aldren-voss.jpeg",
-      "mapKey": "portao-de-valdora"
+      "mapKey": "portao-de-valdora",
+      "miniature": "./assets/miniatures/npcs/npc-aldren-voss.png"
     },
     {
       "key": "maelis-thorn",
@@ -46,7 +47,8 @@
         "minério"
       ],
       "portrait": "./assets/npcs/retratos/maelis-thorn.jpeg",
-      "mapKey": "forja-de-valdora"
+      "mapKey": "forja-de-valdora",
+      "miniature": "./assets/miniatures/npcs/npc-maelis-thorn.png"
     },
     {
       "key": "tovin-pinhafina",
@@ -70,7 +72,8 @@
         "estrada"
       ],
       "portrait": "./assets/npcs/retratos/tovin-pinhafina.jpeg",
-      "mapKey": "praca-do-mercado-de-valdora"
+      "mapKey": "praca-do-mercado-de-valdora",
+      "miniature": "./assets/miniatures/npcs/npc-tovin-pinhafina.png"
     },
     {
       "key": "serena-vale",
@@ -93,7 +96,8 @@
         "Valdora"
       ],
       "portrait": "./assets/npcs/retratos/serena-vale.jpeg",
-      "mapKey": "taverna-javali-dourado"
+      "mapKey": "taverna-javali-dourado",
+      "miniature": "./assets/miniatures/npcs/npc-serena-vale.png"
     },
     {
       "key": "ilyra-nascente",
@@ -117,7 +121,8 @@
         "investigação"
       ],
       "portrait": "./assets/npcs/retratos/ilyra-nascente.jpeg",
-      "mapKey": "bosque-das-vozes"
+      "mapKey": "bosque-das-vozes",
+      "miniature": "./assets/miniatures/npcs/npc-ilyra-nascente.png"
     },
     {
       "key": "bram-cordaferro",
@@ -140,7 +145,8 @@
         "exploração"
       ],
       "portrait": "./assets/npcs/retratos/bram-cordaferro.jpeg",
-      "mapKey": "mina-de-ferro-sombrio"
+      "mapKey": "mina-de-ferro-sombrio",
+      "miniature": "./assets/miniatures/npcs/npc-bram-cordaferro.png"
     },
     {
       "key": "neris",
@@ -163,7 +169,8 @@
         "postos do norte"
       ],
       "portrait": "./assets/npcs/retratos/neris.jpeg",
-      "mapKey": "praca-do-mercado-de-valdora"
+      "mapKey": "praca-do-mercado-de-valdora",
+      "miniature": "./assets/miniatures/npcs/npc-neris.png"
     },
     {
       "key": "irmao-caldus",
@@ -186,7 +193,8 @@
         "mistério"
       ],
       "portrait": "./assets/npcs/retratos/irmao-caldus.jpeg",
-      "mapKey": "santuario-submerso"
+      "mapKey": "santuario-submerso",
+      "miniature": "./assets/miniatures/npcs/npc-irmao-caldus.png"
     },
     {
       "key": "vexa-cinzafolha",
@@ -209,7 +217,8 @@
         "fauna"
       ],
       "portrait": "./assets/npcs/retratos/vexa-cinzafolha.jpeg",
-      "mapKey": "bosque-das-vozes"
+      "mapKey": "bosque-das-vozes",
+      "miniature": "./assets/miniatures/npcs/npc-vexa-cinzafolha.png"
     },
     {
       "key": "garruk",
@@ -232,7 +241,8 @@
         "possível aliado"
       ],
       "portrait": "./assets/npcs/retratos/garruk.jpeg",
-      "mapKey": "acampamento-dos-saqueadores"
+      "mapKey": "acampamento-dos-saqueadores",
+      "miniature": "./assets/miniatures/npcs/npc-garruk.png"
     },
     {
       "key": "dama-odrana",
@@ -255,7 +265,8 @@
         "diplomacia"
       ],
       "portrait": "./assets/npcs/retratos/dama-odrana.jpeg",
-      "mapKey": "praca-do-mercado-de-valdora"
+      "mapKey": "praca-do-mercado-de-valdora",
+      "miniature": "./assets/miniatures/npcs/npc-dama-odrana.png"
     },
     {
       "key": "edrik-sem-sombra",
@@ -278,7 +289,8 @@
         "investigação"
       ],
       "portrait": "./assets/npcs/retratos/edrik-sem-sombra.jpeg",
-      "mapKey": "ruinas-da-torre-partida"
+      "mapKey": "ruinas-da-torre-partida",
+      "miniature": "./assets/miniatures/npcs/npc-edrik-sem-sombra.png"
     }
   ]
 }
