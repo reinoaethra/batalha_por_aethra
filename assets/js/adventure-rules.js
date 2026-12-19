@@ -64,3 +64,19 @@ export function equipmentAttributeBonus(loadout, attributeKey) {
 export function formatXp(value) {
   return new Intl.NumberFormat('pt-BR').format(Math.max(0, Number(value) || 0));
 }
+
+
+/** Marcos fixos de evolução da campanha v1.8.0. */
+export const LEVEL_MILESTONE_LEVELS = Object.freeze([5, 10, 15, 20, 25, 30, 35, 40, 45, 50]);
+export function levelMilestoneStatus(milestone, characterLevel) {
+  if (milestone?.status === 'claimed') return 'claimed';
+  return Number(characterLevel || 1) >= Number(milestone?.level_required || 0) ? 'claimable' : 'locked';
+}
+export function questProgressPercent(progress, target) {
+  const max = Math.max(1, Math.floor(Number(target) || 1));
+  const value = Math.max(0, Math.min(max, Math.floor(Number(progress) || 0)));
+  return Math.round((value / max) * 100);
+}
+export function questStatusLabel(status) {
+  return ({ available: 'Disponível', active: 'Em andamento', completed: 'Concluída · aguardando recompensa', claimed: 'Recompensa distribuída', failed: 'Falhou' })[status] || 'Disponível';
+}
