@@ -1,0 +1,594 @@
+{
+  "version": "1.6.0",
+  "description": "Opções públicas de conversa. As respostas e consequências são confirmadas pelo Supabase.",
+  "npcs": [
+    {
+      "key": "aldren-voss",
+      "options": [
+        {
+          "key": "relatar-pistas",
+          "label": "Relatar as pistas encontradas",
+          "prompt": "Apresentar evidências da estrada, da carroça ou dos desaparecimentos.",
+          "skill": "persuasao",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "perguntar-patrulhas",
+          "label": "Perguntar sobre as patrulhas",
+          "prompt": "Descobrir quais rotas estão sendo observadas e onde há lacunas na vigilância.",
+          "skill": "investigacao",
+          "dc": 11,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "pedir-autorizacao",
+          "label": "Solicitar acesso a áreas restritas",
+          "prompt": "Pedir autorização para examinar registros e locais sob responsabilidade da guarda.",
+          "skill": "persuasao",
+          "dc": 14,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "oferecer-patrulha",
+          "label": "Oferecer ajuda em uma patrulha",
+          "prompt": "Com confiança suficiente, oferecer apoio a uma ronda perigosa ao norte.",
+          "skill": "persuasao",
+          "dc": 13,
+          "requiredTrust": 8,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        }
+      ]
+    },
+    {
+      "key": "maelis-thorn",
+      "options": [
+        {
+          "key": "avaliar-equipamento",
+          "label": "Pedir avaliação de equipamento",
+          "prompt": "Mostrar uma arma ou armadura e perguntar como reconhecer danos e materiais incomuns.",
+          "skill": null,
+          "dc": null,
+          "requiredTrust": 0,
+          "kind": "conversa",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "perguntar-simbolos",
+          "label": "Perguntar sobre símbolos antigos",
+          "prompt": "Descrever ou apresentar um símbolo gravado em metal antigo.",
+          "skill": "arcanismo",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "falar-minerio",
+          "label": "Conversar sobre o Ferro Sombrio",
+          "prompt": "Descobrir por que o minério da mina é diferente dos metais comuns.",
+          "skill": "natureza",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "aceitar-liga",
+          "label": "Aceitar a encomenda da liga",
+          "prompt": "Com a confiança da ferreira, aceitar buscar uma amostra adequada na mina.",
+          "skill": "persuasao",
+          "dc": 12,
+          "requiredTrust": 8,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        }
+      ]
+    },
+    {
+      "key": "tovin-pinhafina",
+      "options": [
+        {
+          "key": "pedir-rumores",
+          "label": "Perguntar pelos rumores do mercado",
+          "prompt": "Ouvir o que comerciantes e viajantes comentam sobre a estrada.",
+          "skill": "persuasao",
+          "dc": 11,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "examinar-registros",
+          "label": "Examinar os registros de venda",
+          "prompt": "Comparar datas, pesos e recibos para localizar uma encomenda suspeita.",
+          "skill": "investigacao",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "negociar-informacao",
+          "label": "Negociar informações por um favor",
+          "prompt": "Oferecer ajuda comercial em troca de detalhes sobre a mercadoria desaparecida.",
+          "skill": "persuasao",
+          "dc": 13,
+          "requiredTrust": 0,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        },
+        {
+          "key": "aceitar-recuperacao",
+          "label": "Aceitar a recuperação da caixa",
+          "prompt": "Com a confiança do mercador, assumir a tarefa de localizar a caixa desaparecida.",
+          "skill": "persuasao",
+          "dc": 12,
+          "requiredTrust": 8,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        }
+      ]
+    },
+    {
+      "key": "serena-vale",
+      "options": [
+        {
+          "key": "perguntar-hospedes",
+          "label": "Perguntar sobre hóspedes recentes",
+          "prompt": "Descobrir quem passou pela taverna pouco antes dos ataques na estrada.",
+          "skill": "persuasao",
+          "dc": 11,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "observar-salao",
+          "label": "Observar quem frequenta o salão",
+          "prompt": "Ler o comportamento dos clientes sem chamar atenção.",
+          "skill": "percepcao",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "perguntar-guardas",
+          "label": "Perguntar sobre os guardas fora de serviço",
+          "prompt": "Descobrir quais patrulheiros costumam conversar com Serena.",
+          "skill": "intuicao",
+          "dc": 11,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "aceitar-recado",
+          "label": "Aceitar levar um recado discreto",
+          "prompt": "Com a confiança de Serena, levar uma mensagem a um viajante que não retornou.",
+          "skill": "persuasao",
+          "dc": 12,
+          "requiredTrust": 8,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        }
+      ]
+    },
+    {
+      "key": "ilyra-nascente",
+      "options": [
+        {
+          "key": "identificar-erva",
+          "label": "Identificar uma erva desconhecida",
+          "prompt": "Descrever folhas e resíduos encontrados durante a exploração.",
+          "skill": "natureza",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "pedir-tratamento",
+          "label": "Pedir orientação para ferimentos e venenos",
+          "prompt": "Perguntar como reconhecer sintomas de toxinas e preparar primeiros cuidados.",
+          "skill": "medicina",
+          "dc": 11,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "investigar-riacho",
+          "label": "Perguntar sobre o riacho e a água",
+          "prompt": "Descobrir se a água do bosque foi alterada por alguma influência externa.",
+          "skill": "percepcao",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "aceitar-coleta",
+          "label": "Aceitar a coleta de ervas raras",
+          "prompt": "Com confiança suficiente, recolher ingredientes em uma área perigosa do bosque.",
+          "skill": "sobrevivencia",
+          "dc": 13,
+          "requiredTrust": 8,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        }
+      ]
+    },
+    {
+      "key": "bram-cordaferro",
+      "options": [
+        {
+          "key": "perguntar-tuneis",
+          "label": "Perguntar pelos túneis antigos",
+          "prompt": "Descobrir quais galerias foram abandonadas e por quê.",
+          "skill": "investigacao",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "ouvir-ruidos",
+          "label": "Perguntar sobre ruídos subterrâneos",
+          "prompt": "Comparar os sons descritos pelos mineiros com os sinais de desabamento.",
+          "skill": "percepcao",
+          "dc": 11,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "pedir-acesso",
+          "label": "Solicitar acesso a uma galeria restrita",
+          "prompt": "Convencer Bram de que a companhia pode investigar sem comprometer os mineiros.",
+          "skill": "persuasao",
+          "dc": 14,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "aceitar-resgate",
+          "label": "Aceitar procurar os mineiros desaparecidos",
+          "prompt": "Com confiança suficiente, ajudar Bram a localizar trabalhadores que não retornaram.",
+          "skill": "investigacao",
+          "dc": 13,
+          "requiredTrust": 8,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        }
+      ]
+    },
+    {
+      "key": "neris",
+      "options": [
+        {
+          "key": "perguntar-atalhos",
+          "label": "Perguntar sobre atalhos",
+          "prompt": "Conhecer caminhos secundários entre Valdora e os postos do norte.",
+          "skill": "sobrevivencia",
+          "dc": 11,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "verificar-selo",
+          "label": "Examinar um selo de correspondência",
+          "prompt": "Verificar se uma mensagem foi aberta ou substituída durante o transporte.",
+          "skill": "investigacao",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "perguntar-interceptacao",
+          "label": "Investigar a interceptação de mensagens",
+          "prompt": "Tentar descobrir quem conhece os horários das entregas.",
+          "skill": "intuicao",
+          "dc": 13,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "aceitar-escolta",
+          "label": "Aceitar escoltar uma entrega urgente",
+          "prompt": "Com confiança, acompanhar Neris por uma rota que deixou de ser segura.",
+          "skill": "persuasao",
+          "dc": 13,
+          "requiredTrust": 8,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        }
+      ]
+    },
+    {
+      "key": "irmao-caldus",
+      "options": [
+        {
+          "key": "ler-inscricoes",
+          "label": "Pedir ajuda para ler as inscrições",
+          "prompt": "Comparar símbolos do altar com inscrições conhecidas do santuário.",
+          "skill": "historia",
+          "dc": 13,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "perguntar-guardioes",
+          "label": "Perguntar sobre os antigos guardiões",
+          "prompt": "Conhecer as responsabilidades e os juramentos dos guardiões.",
+          "skill": "persuasao",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "examinar-altar",
+          "label": "Examinar os sinais no altar",
+          "prompt": "Identificar marcas recentes sobre os mosaicos e o mecanismo central.",
+          "skill": "arcanismo",
+          "dc": 14,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "aceitar-reliquia",
+          "label": "Aceitar recuperar uma relíquia perdida",
+          "prompt": "Com confiança suficiente, buscar um objeto guardado em uma sala lateral inundada.",
+          "skill": "investigacao",
+          "dc": 13,
+          "requiredTrust": 8,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        }
+      ]
+    },
+    {
+      "key": "vexa-cinzafolha",
+      "options": [
+        {
+          "key": "ler-rastros",
+          "label": "Pedir leitura dos rastros",
+          "prompt": "Comparar pegadas recentes com trilhas naturais do bosque.",
+          "skill": "sobrevivencia",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "perguntar-armadilhas",
+          "label": "Perguntar sobre armadilhas",
+          "prompt": "Aprender a reconhecer fios, laços e sinais de trilhas falsas.",
+          "skill": "percepcao",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "confiar-na-batedora",
+          "label": "Pedir que Vexa conduza a companhia",
+          "prompt": "Demonstrar respeito pelo conhecimento da batedora e solicitar uma rota segura.",
+          "skill": "persuasao",
+          "dc": 13,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "aceitar-rastreamento",
+          "label": "Aceitar rastrear a origem das criaturas",
+          "prompt": "Com confiança suficiente, seguir os rastros até o local de onde as criaturas vêm.",
+          "skill": "sobrevivencia",
+          "dc": 14,
+          "requiredTrust": 8,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        }
+      ]
+    },
+    {
+      "key": "garruk",
+      "options": [
+        {
+          "key": "negociar-comida",
+          "label": "Oferecer comida em troca de respostas",
+          "prompt": "Falar sem ameaças e oferecer algo que Garruk possa aceitar.",
+          "skill": "persuasao",
+          "dc": 11,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "perguntar-pagamento",
+          "label": "Perguntar quem paga os saqueadores",
+          "prompt": "Tentar descobrir quem fornece moedas e ordens ao acampamento.",
+          "skill": "intuicao",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "intimidar-garruk",
+          "label": "Intimidar Garruk",
+          "prompt": "Usar uma postura ameaçadora para obter uma resposta rápida.",
+          "skill": "intimidacao",
+          "dc": 13,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "propor-liberdade",
+          "label": "Oferecer liberdade em troca de ajuda",
+          "prompt": "Com confiança suficiente, negociar a libertação de Garruk como informante.",
+          "skill": "persuasao",
+          "dc": 13,
+          "requiredTrust": 8,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        }
+      ]
+    },
+    {
+      "key": "dama-odrana",
+      "options": [
+        {
+          "key": "pedir-audiencia",
+          "label": "Solicitar uma audiência formal",
+          "prompt": "Apresentar o propósito da companhia sem exageros ou acusações.",
+          "skill": "persuasao",
+          "dc": 14,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "falar-desaparecimentos",
+          "label": "Perguntar sobre os desaparecimentos",
+          "prompt": "Sondar o que a nobreza sabe sobre as pessoas desaparecidas.",
+          "skill": "investigacao",
+          "dc": 13,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "demonstrar-discricao",
+          "label": "Demonstrar discrição e lealdade",
+          "prompt": "Mostrar que a companhia sabe proteger nomes e documentos sensíveis.",
+          "skill": "intuicao",
+          "dc": 12,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "aceitar-investigacao",
+          "label": "Aceitar investigar uma carta anônima",
+          "prompt": "Com confiança, examinar uma correspondência que ameaça uma família de Valdora.",
+          "skill": "investigacao",
+          "dc": 14,
+          "requiredTrust": 8,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        }
+      ]
+    },
+    {
+      "key": "edrik-sem-sombra",
+      "options": [
+        {
+          "key": "avaliar-fragmento",
+          "label": "Pedir avaliação de um fragmento",
+          "prompt": "Apresentar uma peça antiga e perguntar de que período ela pode ser.",
+          "skill": "historia",
+          "dc": 13,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "comparar-simbolos",
+          "label": "Comparar símbolos e inscrições",
+          "prompt": "Investigar se os sinais do fragmento aparecem em documentos conhecidos.",
+          "skill": "arcanismo",
+          "dc": 14,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "perguntar-camara",
+          "label": "Perguntar sobre a câmara sob a torre",
+          "prompt": "Descobrir o que os registros antigos dizem sobre os níveis inferiores.",
+          "skill": "investigacao",
+          "dc": 13,
+          "requiredTrust": 0,
+          "kind": "teste",
+          "hasDiscovery": true,
+          "hasQuest": false
+        },
+        {
+          "key": "aceitar-busca-reliquia",
+          "label": "Aceitar procurar a peça que falta",
+          "prompt": "Com confiança suficiente, procurar a parte complementar do fragmento na torre.",
+          "skill": "investigacao",
+          "dc": 14,
+          "requiredTrust": 8,
+          "kind": "pedido",
+          "hasDiscovery": true,
+          "hasQuest": true
+        }
+      ]
+    }
+  ]
+}
