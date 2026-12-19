@@ -1,9 +1,10 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-// Batalha por Aethra v1.4.0 — Mestre Virtual, exploração, investigação e mundo interativo.
+// Batalha por Aethra v1.5.0 — monstros, chefes, inteligência de combate e eventos.
 import { ATTRIBUTE_DEFS, ATTRIBUTE_KEYS, ATTRIBUTE_BUDGET, ATTRIBUTE_MIN, ATTRIBUTE_MAX, CLASS_OPTIONS, ANCESTRIES, SKILLS, PROFICIENCY_BONUS, modifier, formatModifier, validateAttributes, deriveStats, rollD20 } from './assets/js/character-rules.js';
 import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus } from './assets/js/adventure-rules.js';
 import { availableStoryOptions } from './assets/js/narrative-rules.js';
+import { clampPercent, actorIsCurrentPlayer, getActiveCombatActor, livingEntries, summarizeCombatLog, threatLabel } from './assets/js/combat-rules.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
@@ -33,19 +34,24 @@ const state = {
   explorationStatus: null,
   explorationError: null,
   explorationMaps: [],
-  explorationNpcs: []
+  explorationNpcs: [],
+  combatCatalog: { monsters: [], encounters: [] },
+  combatStatus: null,
+  combatError: null
 };
 
 async function loadExplorationAssets() {
-  const [mapsResponse, npcsResponse] = await Promise.all([
-    fetch('./assets/exploration/maps.json?v=1.4.0'),
-    fetch('./assets/npcs/catalogo-publico.json?v=1.4.0-final')
+  const [mapsResponse, npcsResponse, combatResponse] = await Promise.all([
+    fetch('./assets/exploration/maps.json?v=1.5.0'),
+    fetch('./assets/npcs/catalogo-publico.json?v=1.5.0'),
+    fetch('./assets/combat/catalog-v15.json?v=1.5.0')
   ]);
-  if (!mapsResponse.ok || !npcsResponse.ok) throw new Error('Não foi possível carregar o catálogo de mapas e NPCs da v1.4.0.');
-  const [mapsData, npcsData] = await Promise.all([mapsResponse.json(), npcsResponse.json()]);
+  if (!mapsResponse.ok || !npcsResponse.ok || !combatResponse.ok) throw new Error('Não foi possível carregar os catálogos de exploração e combate.');
+  const [mapsData, npcsData, combatData] = await Promise.all([mapsResponse.json(), npcsResponse.json(), combatResponse.json()]);
   state.explorationMaps = Array.isArray(mapsData.maps) ? mapsData.maps : [];
   state.explorationNpcs = Array.isArray(npcsData.npcs) ? npcsData.npcs : [];
-  if (!state.explorationMaps.length || !state.explorationNpcs.length) throw new Error('O catálogo de exploração está vazio ou incompleto.');
+  state.combatCatalog = { monsters: Array.isArray(combatData.monsters) ? combatData.monsters : [], encounters: Array.isArray(combatData.encounters) ? combatData.encounters : [] };
+  if (!state.explorationMaps.length || !state.explorationNpcs.length || !state.combatCatalog.encounters.length) throw new Error('Um dos catálogos da plataforma está vazio ou incompleto.');
 }
 
 function esc(value = '') {
@@ -331,7 +337,7 @@ async function characterAdventureModal(characterId, tab = 'abilities') {
       const type = ({ passive:'Passiva', active:'Ativa', spell:'Magia', support:'Suporte' })[item.ability_type] || item.ability_type;
       return `<article class="ability-card ${unlocked ? 'unlocked' : ''}"><div class="ability-card-top"><span class="tag">${type}</span><span class="ability-level">Nível ${item.level_required}</span></div><h3>${esc(item.name)}</h3><p>${esc(item.description)}</p><div class="ability-meta"><span>${item.point_cost ? `${item.point_cost} ponto(s)` : 'Habilidade inicial'}</span><span>${item.resource_cost} ${esc(character.derived_stats?.resource_name || 'recurso')}</span><span>${esc(item.cooldown)}</span></div>${unlocked ? '<span class="ability-unlocked">✓ Desbloqueada</span>' : available ? `<button class="button button-primary button-small" type="button" data-action="unlock-ability" data-id="${characterId}" data-ability="${item.ability_key}">Desbloquear</button>` : `<small class="ability-locked">${Number(character.level)<item.level_required ? `Requer nível ${item.level_required}` : `Requer ${item.point_cost} ponto(s) de talento`}</small>`}</article>`;
     }).join('');
-    body = `<div class="progression-banner"><div><span class="eyebrow">Progressão da classe</span><h3>${esc(className(character.class_key))} · Nível ${xp.level}</h3><p>${formatXp(data.progress.xp_total)} XP acumulados · ${data.progress.talent_points} ponto(s) disponíveis</p></div><strong>${xp.level}/50</strong><div class="xp-track"><span style="width:${xp.progress}%"></span></div><small>${xp.level >= 50 ? 'Você alcançou o nível máximo.' : `${formatXp(xp.xpToNext)} XP para o nível ${xp.level+1}.`}</small></div><div class="adventure-section-title"><div><h3>Árvore de habilidades</h3><p>Escolha como desenvolver seu estilo de aventura. As habilidades desbloqueadas serão utilizadas pelo futuro motor de combate.</p></div></div><div class="ability-grid">${cards}</div>`;
+    body = `<div class="progression-banner"><div><span class="eyebrow">Progressão da classe</span><h3>${esc(className(character.class_key))} · Nível ${xp.level}</h3><p>${formatXp(data.progress.xp_total)} XP acumulados · ${data.progress.talent_points} ponto(s) disponíveis</p></div><strong>${xp.level}/50</strong><div class="xp-track"><span style="width:${xp.progress}%"></span></div><small>${xp.level >= 50 ? 'Você alcançou o nível máximo.' : `${formatXp(xp.xpToNext)} XP para o nível ${xp.level+1}.`}</small></div><div class="adventure-section-title"><div><h3>Árvore de habilidades</h3><p>Escolha como desenvolver seu estilo de aventura. Habilidades ativas desbloqueadas podem ser usadas nos encontros de combate, respeitando custo de recurso e limite por encontro.</p></div></div><div class="ability-grid">${cards}</div>`;
   } else {
     const itemMap = new Map(data.itemCatalog.map(item => [item.item_key,item]));
     const rows = data.inventory.map(inv => ({ ...inv, item: itemMap.get(inv.item_key) })).filter(row => row.item);
@@ -470,8 +476,8 @@ function renderLanding() {
       <article class="feature-card"><div class="feature-icon">✧</div><h3>Mestre Virtual</h3><p>A plataforma apresenta cenas, NPCs, desafios e acontecimentos conforme o estado da campanha.</p></article>
       <article class="feature-card"><div class="feature-icon">⚔</div><h3>Combates táticos</h3><p>Encontros com turnos, dados, miniaturas e comportamentos próprios para cada criatura.</p></article>
     </section>
-    <div class="section-heading"><div><h2>O primeiro passo da jornada</h2><p>Crie sua conta para registrar personagens e campanhas.</p></div><span class="tag">Versão 1.3 · Mestre Virtual</span></div>
-    <div class="notice">Agora você pode criar personagens, evoluir habilidades e equipamentos e iniciar o primeiro capítulo conduzido pelo Mestre Virtual, com votações, consequências e missões compartilhadas. Exploração e combate tático serão adicionados nas próximas etapas.</div>
+    <div class="section-heading"><div><h2>O primeiro passo da jornada</h2><p>Crie sua conta para registrar personagens e campanhas.</p></div><span class="tag">Versão 1.5 · Mestre Virtual e Combate</span></div>
+    <div class="notice">Crie personagens, evolua habilidades e equipamentos e conduza uma campanha cooperativa com Mestre Virtual, exploração ilustrada, investigação D20, NPCs e encontros por turnos contra monstros e chefes com inteligência de combate. O tabuleiro tático com movimentação por células será desenvolvido em uma etapa futura.</div>
   `;
 }
 function renderDashboard() {
@@ -591,6 +597,123 @@ async function refreshExplorationStatus(campaignId) {
   if (error) { state.explorationError = error; return; }
   state.explorationStatus = data || { started: false };
 }
+async function refreshCombatStatus(campaignId) {
+  state.combatError = null;
+  const { data, error } = await state.client.rpc('bpa_get_combat_status_v15', { p_campaign_id: campaignId });
+  if (error) {
+    state.combatStatus = null;
+    state.combatError = error;
+    return;
+  }
+  state.combatStatus = data || { started: false, status: 'none' };
+}
+
+function combatEncounterForKey(key) {
+  return state.combatCatalog.encounters.find(item => item.key === key) || null;
+}
+
+function openCombatEncountersModal() {
+  const campaign = state.activeCampaign;
+  if (!campaign || campaign.created_by !== state.user?.id) throw new Error('Somente o anfitrião pode preparar encontros.');
+  if (campaign.status !== 'active') throw new Error('Abra a sessão da campanha antes de iniciar um encontro.');
+  const map = currentExplorationMap();
+  const encounters = state.combatCatalog.encounters.filter(item => item.mapKey === map?.key);
+  if (!encounters.length) {
+    openModal(`<div class="modal-kicker">Preparação de encontro</div><h2>Nenhum encontro neste mapa</h2><p class="modal-description">Ainda não há um encontro preparado para ${esc(map?.name || 'este cenário')}. Troque para um cenário com encontro cadastrado ou avance para uma próxima atualização.</p>`);
+    return;
+  }
+  const cards = encounters.map(item => `<article class="combat-encounter-choice"><div><span class="tag">Ameaça ${esc(threatLabel(item.threat))}</span><h3>${esc(item.title)}</h3><p>${esc(item.summary)}</p><small>Grupo recomendado: ${item.recommendedParty} aventureiro(s)</small></div><button class="button button-primary button-small" data-action="start-combat" data-encounter-key="${esc(item.key)}">Iniciar</button></article>`).join('');
+  openModal(`<div class="modal-kicker">Controle do anfitrião · Mestre Virtual</div><h2>Escolher encontro</h2><p class="modal-description">Os inimigos terão iniciativa própria, priorizarão aventureiros vulneráveis e ativarão habilidades especiais. Chefes mudam de fase quando perdem vida. O progresso será sincronizado e salvo no Supabase.</p><div class="combat-encounter-list">${cards}</div>`, true);
+}
+
+async function startCombat(encounterKey) {
+  if (!state.activeCampaign) throw new Error('Abra uma campanha antes de iniciar um encontro.');
+  const result = await state.client.rpc('bpa_start_combat_v15', { p_campaign_id: state.activeCampaign.id, p_encounter_key: encounterKey });
+  if (result.error) throw result.error;
+  closeModal();
+  await refreshCombatStatus(state.activeCampaign.id);
+  render();
+  showToast('Encontro iniciado. A inteligência de combate assumiu os turnos dos inimigos.');
+}
+
+async function performCombatAction(action, targetId = null, abilityKey = null) {
+  if (!state.activeCampaign) throw new Error('Nenhuma campanha aberta.');
+  const { error } = await state.client.rpc('bpa_combat_player_action_v15', {
+    p_campaign_id: state.activeCampaign.id, p_action: action, p_target_id: targetId, p_ability_key: abilityKey
+  });
+  if (error) throw error;
+  await refreshCombatStatus(state.activeCampaign.id);
+  render();
+}
+
+async function claimCombatRewards() {
+  if (!state.activeCampaign) throw new Error('Nenhuma campanha aberta.');
+  const { data, error } = await state.client.rpc('bpa_claim_combat_rewards_v15', { p_campaign_id: state.activeCampaign.id });
+  if (error) throw error;
+  await refreshCombatStatus(state.activeCampaign.id);
+  render();
+  showToast(`Recompensas distribuídas: ${data.xp_per_character} XP e ${data.gold_per_character} moedas por personagem.`);
+}
+
+function renderCombatPanel() {
+  if (!state.activeCampaign || !state.storyStatus?.started || !state.explorationStatus?.started) return '';
+  const campaign = state.activeCampaign;
+  const isHost = campaign.created_by === state.user.id;
+  if (state.combatError) {
+    return `<section class="panel combat-panel"><div class="panel-title"><div><div class="eyebrow">Etapa 1.5 · Combate</div><h2>Combates aguardando configuração</h2></div><span class="tag">v1.5.0</span></div><div class="notice error">O módulo de combate ainda não está disponível no banco. Execute <code>supabase/migration-v1.5.0.sql</code> no projeto Batalha por Aethra e recarregue a sala.</div></section>`;
+  }
+  const result = state.combatStatus || { started: false, status: 'none' };
+  if (!result.started) {
+    const map = currentExplorationMap();
+    const available = state.combatCatalog.encounters.some(item => item.mapKey === map?.key);
+    return `<section class="panel combat-panel combat-ready-panel"><div class="combat-panel-heading"><div><div class="eyebrow">Etapa 1.5 · Encontros e inteligência de combate</div><h2>Confrontos de Aethra</h2><p>Monstros têm perfis táticos; chefes possuem fases especiais; eventos ambientais podem alterar a batalha a cada rodada.</p></div><span class="tag">${state.combatCatalog.monsters.length} criaturas</span></div><div class="combat-ready-body"><div><strong>${esc(map?.name || 'Cenário atual')}</strong><small>${available ? 'Há encontro(s) preparado(s) para este mapa.' : 'Não há encontro preparado para este mapa.'}</small></div>${isHost ? `<button class="button button-primary" data-action="open-combat-encounters" ${campaign.status === 'active' && available ? '' : 'disabled'}>⚔ Preparar encontro</button>` : '<span class="muted-copy">Aguardando o anfitrião preparar um encontro.</span>'}</div><div class="combat-feature-strip"><span>✦ Iniciativa D20</span><span>♜ IA inimiga</span><span>♛ Fases de chefes</span><span>⚡ Eventos de campo</span></div></section>`;
+  }
+  const combat = result.state || {};
+  const actor = getActiveCombatActor(combat);
+  const combatActive = result.status === 'active';
+  const ownTurn = combatActive && actorIsCurrentPlayer(combat, state.user.id);
+  const ownCharacterId = explorationMemberCharacter();
+  const ownParticipant = (combat.participants || []).find(item => item.character_id === ownCharacterId);
+  const enemies = combat.enemies || [];
+  const participants = combat.participants || [];
+  const aliveEnemies = livingEntries(enemies);
+  const threat = threatLabel(combat.threat);
+  const enemyCards = enemies.map(enemy => {
+    const health = clampPercent(enemy.hp_current, enemy.hp_max);
+    const phase = Number(enemy.phase || 1);
+    const bossBadge = enemy.is_boss ? `<span class="tag tag-boss">Chefe · Fase ${phase}</span>` : `<span class="tag">Nível de ameaça ${Number(enemy.tier || 1)}</span>`;
+    const ability = enemy.is_boss && enemy.special_name ? `<small class="combat-special">Especial: ${esc(enemy.special_name)}</small>` : '';
+    const actions = ownTurn && Number(enemy.hp_current) > 0 ? `<div class="combat-target-actions"><button class="button button-primary button-small" data-action="combat-action" data-combat-action="attack" data-target-id="${esc(enemy.id)}">Atacar</button>${(ownParticipant?.abilities || []).filter(item => Number(item.effect?.damage || 0)>0 && !(ownParticipant.used_abilities || []).includes(item.ability_key)).map(item => `<button class="button button-outline button-small" data-action="combat-action" data-combat-action="ability" data-target-id="${esc(enemy.id)}" data-ability-key="${esc(item.ability_key)}" title="${esc(item.description)} · Custa ${Number(item.resource_cost || 0)} recurso(s)">${esc(item.name)}</button>`).join('')}</div>` : '';
+    return `<article class="combatant-card ${enemy.is_boss ? 'combatant-boss' : ''} ${Number(enemy.hp_current)<=0 ? 'combatant-defeated' : ''}"><div class="combatant-image-wrap"><img src="${esc(enemy.miniature || './assets/miniatures/monsters/monster-goblin.png')}" alt="${esc(enemy.name)}" loading="lazy"></div><div class="combatant-details"><div class="combatant-title"><strong>${esc(enemy.name)}</strong>${bossBadge}</div><div class="combat-health-line"><span>PV ${Math.max(0,Number(enemy.hp_current)||0)} / ${Number(enemy.hp_max)||1}</span><span>CA ${Number(enemy.armor_class)||10}</span></div><div class="combat-health-track"><i style="width:${health}%"></i></div>${ability}${Number(enemy.hp_current)<=0 ? '<small class="combat-defeated-label">Derrotado</small>' : actions}</div></article>`;
+  }).join('');
+  const ownAbilities = ownTurn ? (ownParticipant?.abilities || []).filter(item => !(ownParticipant.used_abilities || []).includes(item.ability_key)) : [];
+  const supportAbilities = ownAbilities.filter(item => {
+    const effect = item.effect || {};
+    return Number(effect.heal || effect.healing || effect.shield || effect.damage_reduction || effect.attack_bonus || 0) > 0
+      || effect.guard_ally === true || effect.advantage_next_defense === true;
+  });
+  const playerCards = participants.map(player => {
+    const health = clampPercent(player.hp_current, player.hp_max);
+    const resourcePct = clampPercent(player.resource_current, player.resource_max || 1);
+    const current = actor?.kind === 'player' && actor.actor_id === player.character_id;
+    const isOwn = player.character_id === ownParticipant?.character_id;
+    const potionAction = ownTurn && !isOwn && Number(player.hp_current) < Number(player.hp_max)
+      ? `<button class="button button-quiet button-small" data-action="combat-action" data-combat-action="potion" data-target-id="${esc(player.character_id)}">Usar poção neste aliado</button>` : '';
+    const allyAbilities = ownTurn && !isOwn ? supportAbilities.filter(item => {
+      const effect = item.effect || {};
+      return Number(effect.heal || effect.healing || 0) > 0 || Number(effect.shield || effect.damage_reduction || 0) > 0 || effect.guard_ally === true;
+    }).map(item => `<button class="button button-outline button-small" data-action="combat-action" data-combat-action="ability" data-ability-key="${esc(item.ability_key)}" data-target-id="${esc(player.character_id)}">${esc(item.name)}</button>`).join('') : '';
+    return `<article class="combat-party-card ${current ? 'is-current-turn' : ''} ${Number(player.hp_current)<=0 ? 'combatant-defeated' : ''}"><div class="combat-party-heading"><strong>${esc(player.name)}</strong><span>${esc(className(player.class_key))} · Nv. ${Number(player.level)||1}</span></div><div class="combat-health-line"><span>PV ${Math.max(0,Number(player.hp_current)||0)} / ${Number(player.hp_max)||1}</span><span>CA ${Number(player.armor_class)||10}</span></div><div class="combat-health-track"><i style="width:${health}%"></i></div><div class="combat-resource-line"><span>Recurso ${Number(player.resource_current)||0}/${Number(player.resource_max)||0}</span><div class="combat-resource-track"><i style="width:${resourcePct}%"></i></div></div>${Number(player.hp_current)<=0 ? `<small class="combat-defeated-label">Caído</small>${potionAction}${allyAbilities ? `<div class="combat-target-actions">${allyAbilities}</div>` : ''}` : `${potionAction}${allyAbilities ? `<div class="combat-target-actions">${allyAbilities}</div>` : ''}`}</article>`;
+  }).join('');
+  const abilityActions = supportAbilities.map(item => `<button class="button button-outline button-small" data-action="combat-action" data-combat-action="ability" data-ability-key="${esc(item.ability_key)}" data-target-id="${esc(ownParticipant.character_id)}" title="${esc(item.description)} · Custa ${Number(item.resource_cost || 0)} recurso(s)">${esc(item.name)}</button>`).join('');
+  const ownPotionAction = ownTurn && ownParticipant && Number(ownParticipant.hp_current) < Number(ownParticipant.hp_max)
+    ? `<button class="button button-quiet button-small" data-action="combat-action" data-combat-action="potion" data-target-id="${esc(ownParticipant.character_id)}">Usar poção em si</button>` : '';
+  const ownActionBar = ownTurn ? `<div class="combat-action-bar"><div><span class="eyebrow">Seu turno</span><strong>Escolha uma ação para ${esc(ownParticipant?.name || 'seu personagem')}.</strong><small>Habilidades e poções podem consumir recursos ou itens. Cada habilidade ativa só pode ser usada uma vez por encontro.</small></div><div class="combat-action-buttons">${abilityActions}${ownPotionAction}<button class="button button-outline button-small" data-action="combat-action" data-combat-action="defend">Defender</button><button class="button button-quiet button-small" data-action="combat-action" data-combat-action="pass">Encerrar turno</button></div></div>` : combatActive ? `<div class="notice">${actor?.kind === 'monster' ? 'A inteligência de combate está agindo…' : `Turno de ${esc(participants.find(item => item.character_id === actor?.actor_id)?.name || 'outro aventureiro')}. Aguarde.`}</div>` : '';
+  const log = summarizeCombatLog(combat.log || [], 8).map(item => `<li class="combat-log-${esc(item.type || 'event')}"><span>${esc(item.message || 'Acontecimento')}</span><small>Rodada ${Number(item.round)||1}</small></li>`).join('');
+  const statusMessage = result.status === 'won' ? `<div class="combat-result combat-result-win"><strong>Vitória da companhia!</strong><span>${combat.reward_claimed ? 'As recompensas já foram distribuídas.' : `Recompensa: ${Number(combat.xp_reward)||0} XP e ${Number(combat.gold_reward)||0} moedas por personagem.`}</span>${isHost && !combat.reward_claimed ? '<button class="button button-primary" data-action="claim-combat-rewards">Concluir encontro e distribuir recompensas</button>' : ''}${isHost && combat.reward_claimed && campaign.status === 'active' ? '<button class="button button-outline" data-action="open-combat-encounters">Preparar próximo encontro</button>' : ''}</div>` : result.status === 'lost' ? `<div class="combat-result combat-result-loss"><strong>A companhia foi derrotada.</strong><span>O estado do encontro e os pontos de vida restantes foram salvos. Recupere os aventureiros antes de iniciar outro encontro.</span>${isHost && campaign.status === 'active' ? '<button class="button button-outline" data-action="open-combat-encounters">Preparar outro encontro</button>' : ''}</div>` : '';
+  return `<section class="panel combat-panel combat-active-panel"><div class="combat-panel-heading"><div><div class="eyebrow">Etapa 1.5 · ${esc(combat.encounter_title || 'Encontro')}</div><h2>${esc(combat.encounter_title || 'Combate em andamento')}</h2><p>${esc(combat.description || '')}</p></div><div class="combat-round-stamp"><strong>${Number(combat.round)||1}</strong><small>Rodada</small><span>${esc(threat)}</span></div></div><div class="combat-current-actor"><span class="tag ${ownTurn ? 'tag-green' : ''}">${ownTurn ? 'Sua vez' : result.status === 'won' ? 'Vitória' : result.status === 'lost' ? 'Derrota' : 'Turno da companhia'}</span><strong>${!combatActive ? 'Encontro encerrado' : actor?.kind === 'monster' ? 'Ação inimiga' : esc(participants.find(item => item.character_id === actor?.actor_id)?.name || 'Aguardando turno')}</strong><small>Iniciativa por D20 · turnos validados pelo banco</small></div>${statusMessage}<div class="combat-section-heading"><h3>Inimigos</h3><small>${aliveEnemies.length} ativo(s) de ${enemies.length}</small></div><div class="combatant-grid">${enemyCards}</div><div class="combat-section-heading"><h3>Companhia</h3><small>${livingEntries(participants).length} aventureiro(s) em combate</small></div><div class="combat-party-grid">${playerCards}</div>${ownActionBar}<div class="combat-history"><div class="combat-section-heading"><h3>Relato do combate</h3><small>Eventos recentes sincronizados</small></div><ol>${log || '<li>O combate começou.</li>'}</ol></div></section>`;
+}
+
 async function playExplorationDice(result, title) {
   const roll = result.roll;
   if (!roll) return;
@@ -601,7 +724,7 @@ async function playExplorationDice(result, title) {
   document.body.append(overlay);
   const resultHtml = `<div class="v426-universal-final"><span>${successLabel}</span><strong>${roll.total}</strong><small>D20 ${roll.natural} · Bônus ${formatModifier(roll.bonus)} · ${esc(roll.skill_key || 'Perícia')} · CD ${roll.dc}</small></div>`;
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.4.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.5.0');
     await diceModule.play(overlay,{dice:[{sides:20,value:Number(roll.natural)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(title||'Investigação'),kicker:`${String(roll.skill_key||'PERÍCIA').toUpperCase()} · ${String(roll.character_name||'AVENTUREIRO').toUpperCase()}`,seed:(Date.now() ^ Number(roll.natural)*997)>>>0,resultHtml});
   } catch (error) {
     console.error('Animação D20 de exploração indisponível:',error);
@@ -716,6 +839,7 @@ function renderLobby() {
     </div>
     ${renderStoryPanel()}
     ${renderExplorationPanel()}
+    ${renderCombatPanel()}
   `;
 }
 
@@ -752,6 +876,7 @@ async function fetchCampaignData(campaignId) {
   state.members = membersResult.data || [];
   await refreshStoryStatus(campaignId);
   await refreshExplorationStatus(campaignId);
+  await refreshCombatStatus(campaignId);
   render();
 }
 
@@ -780,6 +905,12 @@ async function subscribeCampaign(campaignId) {
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bpa_campaign_exploration_events_v14', filter: `campaign_id=eq.${campaignId}` }, async () => {
       try { await fetchCampaignData(campaignId); } catch (error) { console.error(error); }
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'bpa_campaign_combats_v15', filter: `campaign_id=eq.${campaignId}` }, async () => {
+      try { await fetchCampaignData(campaignId); } catch (error) { console.error(error); }
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bpa_campaign_combat_events_v15', filter: `campaign_id=eq.${campaignId}` }, async () => {
+      try { await refreshCombatStatus(campaignId); render(); } catch (error) { console.error(error); }
     })
     .on('presence', { event: 'sync' }, () => {
       const presence = state.channel?.presenceState() || {};
@@ -819,6 +950,8 @@ async function leaveActiveView() {
   state.storyError = null;
   state.explorationStatus = null;
   state.explorationError = null;
+  state.combatStatus = null;
+  state.combatError = null;
   state.members = [];
   state.online = [];
   await loadDashboard();
@@ -958,7 +1091,7 @@ async function submitRollCheck(form) {
   overlay.setAttribute('aria-label', `Resultado de teste: ${naturalLabel}`);
   document.body.append(overlay);
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.4.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.5.0');
     await diceModule.play(overlay, {
       dice: result.rolls.map(value => ({ sides: 20, value })),
       theme: String(data.get('theme') || 'ixalan'),
@@ -1170,7 +1303,7 @@ async function handleAction(action, button) {
     case 'create-campaign': if (!state.user) authModal('login'); else createCampaignModal(); break;
     case 'join-campaign': if (!state.user) authModal('login'); else joinCampaignModal(); break;
     case 'open-campaign': await openCampaign(button.dataset.id); break;
-    case 'back-dashboard': if (state.channel) await state.client.removeChannel(state.channel); state.channel = null; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null; await loadDashboard(); break;
+    case 'back-dashboard': if (state.channel) await state.client.removeChannel(state.channel); state.channel = null; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null; state.combatStatus = null; state.combatError = null; await loadDashboard(); break;
     case 'copy-code':
       try { await navigator.clipboard.writeText(state.activeCampaign.code); showToast('Código copiado. Compartilhe com os jogadores.'); }
       catch { showToast(`Código da campanha: ${state.activeCampaign.code}`); }
@@ -1183,6 +1316,10 @@ async function handleAction(action, button) {
     case 'story-host-tie': await runStoryAction('bpa_resolve_story_tie_v13', { p_campaign_id: state.activeCampaign.id, p_option_key: button.dataset.optionKey }, 'Desempate resolvido.'); break;
     case 'advance-story': await runStoryAction('bpa_advance_story_scene_v13', { p_campaign_id: state.activeCampaign.id }, 'A história avançou.'); break;
     case 'select-exploration-map': openExplorationMapModal(); break;
+    case 'open-combat-encounters': openCombatEncountersModal(); break;
+    case 'start-combat': await startCombat(button.dataset.encounterKey); break;
+    case 'combat-action': await performCombatAction(button.dataset.combatAction, button.dataset.targetId || null, button.dataset.abilityKey || null); break;
+    case 'claim-combat-rewards': await claimCombatRewards(); break;
     case 'set-exploration-map': {
       const result = await state.client.rpc('bpa_set_exploration_map_v14',{p_campaign_id:state.activeCampaign.id,p_map_key:button.dataset.mapKey});
       if (result.error) throw result.error;
@@ -1209,7 +1346,7 @@ async function handleAction(action, button) {
       if (state.channel) await state.client.removeChannel(state.channel);
       state.channel = null;
       await state.client.auth.signOut();
-      state.session = null; state.user = null; state.characters = []; state.campaigns = []; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null;
+      state.session = null; state.user = null; state.characters = []; state.campaigns = []; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null; state.combatStatus = null; state.combatError = null;
       setConnection(false, 'Desconectado'); render(); showToast('Sessão encerrada.');
       break;
   }
@@ -1260,7 +1397,7 @@ modalRoot.addEventListener('click', async event => {
     }
     return;
   }
-  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-master-notes'].includes(action)) {
+  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-master-notes','start-combat'].includes(action)) {
     if (state.busy) return;
     state.busy = true;
     try { await handleAction(action, actionTarget); } catch (error) { console.error(error); showToast(error.message || 'Não foi possível concluir a operação.', 'error'); }

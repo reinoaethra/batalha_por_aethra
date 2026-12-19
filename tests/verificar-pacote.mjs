@@ -14,6 +14,10 @@ const required = [
   'assets/js/narrative-rules.js', 'tests/narrative-rules.test.mjs',
   'supabase/migration-v1.4.0.sql', 'assets/exploration/maps.json', 'assets/npcs/catalogo-publico.json',
   'tests/exploration-assets.test.mjs',
+  'supabase/migration-v1.5.0.sql', 'assets/combat/catalog-v15.json',
+  'assets/js/combat-rules.js', 'tests/combat-rules.test.mjs', 'tests/combat-assets.test.mjs', 'tests/combat-sql.test.mjs',
+  'GUIA-DE-ATUALIZACAO-V1.5.0.md', 'CHECKLIST-PUBLICACAO-V1.5.0.md',
+  'NOTAS-DE-LANCAMENTO-V1.5.0.md', 'docs/COMBATE-E-INTELIGENCIA-V1.5.0.md',
   'assets/miniatures/catalogo-miniaturas.json',
   'assets/miniatures/npcs/npc-aldren-voss.png',
   'assets/miniatures/classes/warrior.png',
@@ -32,7 +36,7 @@ assert.match(app, /character_rolls/);
 assert.match(app, /data-attribute-change/);
 assert.match(app, /data-character-class/);
 assert.match(app, /mode: result\.mode/);
-assert.match(app, /aethra-dice-3d\.js\?v=1\.4\.0/);
+assert.match(app, /aethra-dice-3d\.js\?v=1\.5\.0/);
 assert.match(app, /bpa_award_xp_v12/);
 assert.match(app, /bpa_unlock_ability_v12/);
 assert.match(app, /bpa_purchase_item_v12/);
@@ -51,7 +55,7 @@ assert.match(migration, /create or replace function public\.join_campaign/i);
 assert.match(migration, /duelista.*artifice/s);
 assert.match(readme, /v1\.3\.0/i);
 assert.match(readme, /biblioteca de livros/i);
-assert.match(html, /v1\.4\.0/);
+assert.match(html, /v1\.5\.0/);
 assert.doesNotMatch(app + sql + migration, /service_role\s*[:=]/i);
 const stl = (await readdir(join(root, 'assets/dice'))).filter(file => file.endsWith('.stl'));
 assert.equal(stl.length, 4, 'A biblioteca deve conter os quatro modelos STL herdados.');
@@ -80,8 +84,38 @@ assert.match(narrativeSql, /valdor_approach/);
 const explorationSql = await readFile(join(root, 'supabase/migration-v1.4.0.sql'), 'utf8');
 assert.match(explorationSql, /bpa_explore_action_v14/);
 assert.match(explorationSql, /bpa_npc_private_v14/);
+const combatSql = await readFile(join(root, 'supabase/migration-v1.5.0.sql'), 'utf8');
+assert.match(combatSql, /bpa_start_combat_v15/);
+assert.match(combatSql, /bpa_combat_player_action_v15/);
+assert.match(combatSql, /bpa_combat_resolve_enemy_turns_v15/);
+assert.match(combatSql, /bpa_claim_combat_rewards_v15/);
+assert.match(combatSql, /bpa_campaign_combat_events_v15/);
+assert.match(combatSql, /bpa_combat_apply_field_events_v15/);
+assert.match(combatSql, /p_action is null or p_action not in/);
+for (const profile of ['aggressive','hunter','ambusher','caster','guardian','brute','boss']) {
+  assert.ok(combatSql.includes(`'${profile}'`), `Perfil de IA ausente: ${profile}`);
+}
+assert.match(combatSql, /'participants',v_players,'enemies',v_enemies,'round',v_round/);
+assert.match(combatSql, /if v_idx=0 then[\s\S]{0,180}bpa_combat_apply_field_events_v15/);
+assert.match(app, /bpa_start_combat_v15/);
+assert.match(app, /bpa_combat_player_action_v15/);
+assert.match(app, /bpa_get_combat_status_v15/);
+const combatCatalog = JSON.parse(await readFile(join(root, 'assets/combat/catalog-v15.json'), 'utf8'));
+assert.equal(combatCatalog.monsters.length, 32, 'O catálogo de combate deve conter 32 criaturas.');
+assert.equal(combatCatalog.encounters.length, 7, 'O catálogo de combate deve conter 7 encontros.');
+for (const item of combatCatalog.monsters) {
+  const relative = item.miniature.replace(/^\.\//, '');
+  await access(join(root, relative));
+  assert.match(combatSql, new RegExp(`\\('${item.key}'`), `O monstro ${item.key} deve existir no seed SQL.`);
+}
+const mapCatalog = JSON.parse(await readFile(join(root, 'assets/exploration/maps.json'), 'utf8'));
+const mapKeys = new Set(mapCatalog.maps.map(item => item.key));
+for (const encounter of combatCatalog.encounters) {
+  assert.ok(mapKeys.has(encounter.mapKey), `Mapa do encontro ${encounter.key} deve existir.`);
+  assert.ok(combatSql.includes(`('${encounter.key}'`), `O encontro ${encounter.key} deve existir no seed SQL.`);
+}
 const miniCatalog = JSON.parse(await readFile(join(root, 'assets/miniatures/catalogo-miniaturas.json'), 'utf8'));
 assert.equal(miniCatalog.classes.length, 9, 'Devem existir 9 miniaturas de classes.');
 assert.equal(miniCatalog.monsters_png.length, 32, 'Devem existir 32 miniaturas PNG de monstros.');
 assert.equal(miniCatalog.npcs.length, 12, 'Devem existir miniaturas/tokens para os 12 NPCs.');
-console.log(`OK: ${required.length} arquivos obrigatórios, ${stl.length} modelos STL e módulos v1.2, v1.3 e v1.4 presentes.`);
+console.log(`OK: ${required.length} arquivos obrigatórios, ${stl.length} modelos STL, 32 criaturas, 7 encontros e módulos v1.2 a v1.5 presentes.`);
