@@ -35,15 +35,23 @@ export function xpProgress(totalXp) {
 
 export function summarizeLoadout(inventory, catalog) {
   const byKey = new Map((catalog || []).map(item => [item.item_key, item]));
-  const equipped = (inventory || []).filter(row => row.is_equipped).map(row => byKey.get(row.item_key)).filter(Boolean);
+  const equipped = (inventory || []).filter(row => row.is_equipped).map(row => {
+    const item = byKey.get(row.item_key);
+    return item ? { ...item, upgrade_level: Math.max(0, Math.min(5, Number(row.upgrade_level || 0))) } : null;
+  }).filter(Boolean);
   const attributeBonus = { forca: 0, destreza: 0, constituicao: 0, inteligencia: 0, sabedoria: 0, carisma: 0 };
   let attackBonus = 0;
   let armorBonus = 0;
   for (const item of equipped) {
-    attackBonus += Number(item.attack_bonus || 0);
-    armorBonus += Number(item.armor_bonus || 0);
+    const upgrade = Number(item.upgrade_level || 0);
+    attackBonus += Number(item.attack_bonus || 0) + (item.item_type === 'weapon' ? upgrade : 0);
+    armorBonus += Number(item.armor_bonus || 0) + (item.item_type === 'armor' ? upgrade : 0);
     for (const [key, value] of Object.entries(item.attribute_bonus || {})) {
       if (Object.hasOwn(attributeBonus, key)) attributeBonus[key] += Number(value || 0);
+    }
+    if (item.item_type === 'accessory' && upgrade >= 2) {
+      const firstAttribute = Object.keys(item.attribute_bonus || {}).find(key => Object.hasOwn(attributeBonus, key));
+      if (firstAttribute) attributeBonus[firstAttribute] += Math.floor(upgrade / 2);
     }
   }
   return { equipped, attackBonus, armorBonus, attributeBonus };

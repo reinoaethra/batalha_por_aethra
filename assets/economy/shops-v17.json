@@ -1,0 +1,40 @@
+{
+  "version": "1.7.0",
+  "shops": [
+    {
+      "shopKey": "tovin-market",
+      "npcKey": "tovin-pinhafina",
+      "mapKey": "praca-do-mercado-de-valdora",
+      "shopType": "market",
+      "buttonLabel": "Visitar mercado"
+    },
+    {
+      "shopKey": "maelis-forge",
+      "npcKey": "maelis-thorn",
+      "mapKey": "forja-de-valdora",
+      "shopType": "forge",
+      "buttonLabel": "Abrir forja"
+    },
+    {
+      "shopKey": "ilyra-apothecary",
+      "npcKey": "ilyra-nascente",
+      "mapKey": "bosque-das-vozes",
+      "shopType": "apothecary",
+      "buttonLabel": "Visitar boticário"
+    },
+    {
+      "shopKey": "bram-mining",
+      "npcKey": "bram-cordaferro",
+      "mapKey": "mina-de-ferro-sombrio",
+      "shopType": "mining",
+      "buttonLabel": "Ver entreposto"
+    },
+    {
+      "shopKey": "edrik-relics",
+      "npcKey": "edrik-sem-sombra",
+      "mapKey": "ruinas-da-torre-partida",
+      "shopType": "relic",
+      "buttonLabel": "Ver relíquias"
+    }
+  ]
+}
