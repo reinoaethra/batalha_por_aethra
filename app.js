@@ -1,8 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-// Batalha por Aethra v1.7.0 — lojas por localização, forja, inventário e equipamentos.
+// Batalha por Aethra v1.8.0 — missões, experiência, níveis e recompensas.
 import { ATTRIBUTE_DEFS, ATTRIBUTE_KEYS, ATTRIBUTE_BUDGET, ATTRIBUTE_MIN, ATTRIBUTE_MAX, CLASS_OPTIONS, ANCESTRIES, SKILLS, PROFICIENCY_BONUS, modifier, formatModifier, validateAttributes, deriveStats, rollD20 } from './assets/js/character-rules.js';
-import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus } from './assets/js/adventure-rules.js';
+import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus, questProgressPercent, questStatusLabel, levelMilestoneStatus } from './assets/js/adventure-rules.js';
 import { availableStoryOptions } from './assets/js/narrative-rules.js';
 import { clampPercent, actorIsCurrentPlayer, getActiveCombatActor, livingEntries, summarizeCombatLog, threatLabel } from './assets/js/combat-rules.js';
 import { getNpcRelationship, getDialogueOptionStatus, buildNpcJournal } from './assets/js/npc-dialogue-rules.js';
@@ -42,16 +42,18 @@ const state = {
   combatStatus: null,
   combatError: null,
   economyCatalog: { shops: [] },
-  shopContext: null
+  shopContext: null,
+  questStatus: null,
+  questError: null
 };
 
 async function loadExplorationAssets() {
   const [mapsResponse, npcsResponse, combatResponse, dialoguesResponse, economyResponse] = await Promise.all([
-    fetch('./assets/exploration/maps.json?v=1.7.0'),
-    fetch('./assets/npcs/catalogo-publico.json?v=1.7.0'),
-    fetch('./assets/combat/catalog-v15.json?v=1.7.0'),
-    fetch('./assets/npcs/dialogos-v16.json?v=1.7.0'),
-    fetch('./assets/economy/shops-v17.json?v=1.7.0')
+    fetch('./assets/exploration/maps.json?v=1.8.0'),
+    fetch('./assets/npcs/catalogo-publico.json?v=1.8.0'),
+    fetch('./assets/combat/catalog-v15.json?v=1.8.0'),
+    fetch('./assets/npcs/dialogos-v16.json?v=1.8.0'),
+    fetch('./assets/economy/shops-v17.json?v=1.8.0')
   ]);
   if (!mapsResponse.ok || !npcsResponse.ok || !combatResponse.ok || !dialoguesResponse.ok || !economyResponse.ok) throw new Error('Não foi possível carregar os catálogos de exploração, NPCs, combate e comércio.');
   const [mapsData, npcsData, combatData, dialoguesData, economyData] = await Promise.all([mapsResponse.json(), npcsResponse.json(), combatResponse.json(), dialoguesResponse.json(), economyResponse.json()]);
@@ -263,12 +265,13 @@ function updateCharacterBuilder() {
 }
 
 async function getCharacterAdventureData(characterId) {
-  const [progressResult, inventoryResult, abilityResult, itemCatalogResult, abilityCatalogResult] = await Promise.all([
+  const [progressResult, inventoryResult, abilityResult, itemCatalogResult, abilityCatalogResult, levelRewardsResult] = await Promise.all([
     state.client.from('character_progression_v12').select('xp_total,gold,hp_current,resource_current,talent_points,updated_at').eq('character_id', characterId).single(),
     state.client.from('character_item_inventory_v12').select('id,item_key,slot_key,quantity,is_equipped,upgrade_level,acquired_at').eq('character_id', characterId).order('acquired_at', { ascending: true }),
     state.client.from('character_ability_unlocks_v12').select('ability_key,unlocked_at').eq('character_id', characterId),
     state.client.from('character_item_catalog_v12').select('item_key,name,description,item_type,rarity,slot_key,cost,sell_value,attack_bonus,armor_bonus,attribute_bonus,heal_amount,resource_restore,class_key,active').eq('active', true),
-    state.client.from('character_ability_catalog_v12').select('ability_key,class_key,name,description,ability_type,level_required,point_cost,resource_cost,cooldown,effect').eq('active', true)
+    state.client.from('character_ability_catalog_v12').select('ability_key,class_key,name,description,ability_type,level_required,point_cost,resource_cost,cooldown,effect').eq('active', true),
+    state.client.rpc('bpa_v18_get_level_rewards', { p_character_id: characterId })
   ]);
   const failed = [progressResult, inventoryResult, abilityResult, itemCatalogResult, abilityCatalogResult].find(result => result.error);
   if (failed) throw new Error(failed.error.message || 'Não foi possível carregar a progressão. Execute a migração SQL v1.3.0.');
@@ -277,6 +280,7 @@ async function getCharacterAdventureData(characterId) {
   const inventory = inventoryResult.data || [];
   return {
     progress: progressResult.data,
+    levelRewards: levelRewardsResult.error ? [] : (levelRewardsResult.data?.milestones || []),
     inventory,
     unlocked: abilityResult.data || [],
     itemCatalog,
@@ -339,13 +343,18 @@ async function characterAdventureModal(characterId, tab = 'abilities') {
   const tabButtons = `<div class="adventure-tabs"><button type="button" data-action="adventure-tab" data-tab="abilities" data-id="${characterId}" class="${tab === 'abilities' ? 'active' : ''}">Habilidades</button><button type="button" data-action="adventure-tab" data-tab="inventory" data-id="${characterId}" class="${tab === 'inventory' ? 'active' : ''}">Inventário e equipamentos</button></div>`;
   let body = '';
   if (tab === 'abilities') {
+    const milestoneCards = (data.levelRewards || []).map(item => {
+      const milestoneStatus = levelMilestoneStatus(item, character.level);
+      const action = milestoneStatus === 'claimable' ? `<button class="button button-primary button-small" data-action="claim-level-milestone" data-id="${characterId}" data-level="${Number(item.level_required)}">Resgatar marco</button>` : milestoneStatus === 'claimed' ? '<span class="ability-unlocked">✓ Resgatada</span>' : `<small class="ability-locked">Disponível no nível ${Number(item.level_required)}</small>`;
+      return `<article class="level-milestone-card"><div><span class="tag">Nível ${Number(item.level_required)}</span><strong>${esc(item.title)}</strong><p>${esc(item.description)}</p><small>${formatXp(item.gold_reward)} moedas${item.item_name ? ` · ${Number(item.reward_item_quantity)}× ${esc(item.item_name)}` : ''}</small></div>${action}</article>`;
+    }).join('');
     const cards = data.abilityCatalog.sort((a,b) => a.level_required-b.level_required || a.name.localeCompare(b.name)).map(item => {
       const unlocked = unlockedSet.has(item.ability_key);
       const available = Number(character.level) >= item.level_required && Number(data.progress.talent_points) >= item.point_cost && !unlocked;
       const type = ({ passive:'Passiva', active:'Ativa', spell:'Magia', support:'Suporte' })[item.ability_type] || item.ability_type;
       return `<article class="ability-card ${unlocked ? 'unlocked' : ''}"><div class="ability-card-top"><span class="tag">${type}</span><span class="ability-level">Nível ${item.level_required}</span></div><h3>${esc(item.name)}</h3><p>${esc(item.description)}</p><div class="ability-meta"><span>${item.point_cost ? `${item.point_cost} ponto(s)` : 'Habilidade inicial'}</span><span>${item.resource_cost} ${esc(character.derived_stats?.resource_name || 'recurso')}</span><span>${esc(item.cooldown)}</span></div>${unlocked ? '<span class="ability-unlocked">✓ Desbloqueada</span>' : available ? `<button class="button button-primary button-small" type="button" data-action="unlock-ability" data-id="${characterId}" data-ability="${item.ability_key}">Desbloquear</button>` : `<small class="ability-locked">${Number(character.level)<item.level_required ? `Requer nível ${item.level_required}` : `Requer ${item.point_cost} ponto(s) de talento`}</small>`}</article>`;
     }).join('');
-    body = `<div class="progression-banner"><div><span class="eyebrow">Progressão da classe</span><h3>${esc(className(character.class_key))} · Nível ${xp.level}</h3><p>${formatXp(data.progress.xp_total)} XP acumulados · ${data.progress.talent_points} ponto(s) disponíveis</p></div><strong>${xp.level}/50</strong><div class="xp-track"><span style="width:${xp.progress}%"></span></div><small>${xp.level >= 50 ? 'Você alcançou o nível máximo.' : `${formatXp(xp.xpToNext)} XP para o nível ${xp.level+1}.`}</small></div><div class="adventure-section-title"><div><h3>Árvore de habilidades</h3><p>Escolha como desenvolver seu estilo de aventura. Habilidades ativas desbloqueadas podem ser usadas nos encontros de combate, respeitando custo de recurso e limite por encontro.</p></div></div><div class="ability-grid">${cards}</div>`;
+    body = `<div class="progression-banner"><div><span class="eyebrow">Progressão da classe</span><h3>${esc(className(character.class_key))} · Nível ${xp.level}</h3><p>${formatXp(data.progress.xp_total)} XP acumulados · ${data.progress.talent_points} ponto(s) disponíveis</p></div><strong>${xp.level}/50</strong><div class="xp-track"><span style="width:${xp.progress}%"></span></div><small>${xp.level >= 50 ? 'Você alcançou o nível máximo.' : `${formatXp(xp.xpToNext)} XP para o nível ${xp.level+1}.`}</small></div><div class="adventure-section-title"><div><h3>Marcos de nível</h3><p>Ao alcançar os níveis especiais, resgate uma recompensa adicional uma única vez.</p></div></div><div class="level-milestone-list">${milestoneCards || '<p class="muted-copy">Execute a migração v1.8.0 para liberar os marcos de nível.</p>'}</div><div class="adventure-section-title"><div><h3>Árvore de habilidades</h3><p>Escolha como desenvolver seu estilo de aventura. Habilidades ativas desbloqueadas podem ser usadas nos encontros de combate, respeitando custo de recurso e limite por encontro.</p></div></div><div class="ability-grid">${cards}</div>`;
   } else {
     const itemMap = new Map(data.itemCatalog.map(item => [item.item_key,item]));
     const rows = data.inventory.map(inv => ({ ...inv, item: itemMap.get(inv.item_key) })).filter(row => row.item);
@@ -875,7 +884,7 @@ async function playExplorationDice(result, title) {
   document.body.append(overlay);
   const resultHtml = `<div class="v426-universal-final"><span>${successLabel}</span><strong>${roll.total}</strong><small>D20 ${roll.natural} · Bônus ${formatModifier(roll.bonus)} · ${esc(roll.skill_key || 'Perícia')} · CD ${roll.dc}</small></div>`;
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.7.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.8.0');
     await diceModule.play(overlay,{dice:[{sides:20,value:Number(roll.natural)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(title||'Investigação'),kicker:`${String(roll.skill_key||'PERÍCIA').toUpperCase()} · ${String(roll.character_name||'AVENTUREIRO').toUpperCase()}`,seed:(Date.now() ^ Number(roll.natural)*997)>>>0,resultHtml});
   } catch (error) {
     console.error('Animação D20 de exploração indisponível:',error);
@@ -925,6 +934,7 @@ async function chooseNpcDialogue(npcKey, choiceKey) {
   closeModal();
   await refreshExplorationStatus(state.activeCampaign.id);
   if (state.storyStatus?.started) await refreshStoryStatus(state.activeCampaign.id);
+  await refreshQuestStatus(state.activeCampaign.id);
   render();
   openNpcDialogueResultModal(npc, data);
   if (data.roll) await playExplorationDice({roll:data.roll}, data.label || 'Conversa com NPC');
@@ -935,6 +945,51 @@ async function showNpcMasterNotes(npcKey) {
   const { data, error } = await state.client.rpc('bpa_get_npc_master_notes_v14',{p_campaign_id:state.activeCampaign.id,p_npc_key:npcKey});
   if (error) throw error;
   openNpcMasterNotesModal(npc,data);
+}
+
+function renderQuestPanel() {
+  if (!state.activeCampaign || !state.storyStatus?.started) return '';
+  const isHost = state.activeCampaign.created_by === state.user?.id;
+  if (state.questError) {
+    return `<section class="panel quest-panel"><div class="panel-title"><div><div class="eyebrow">Etapa 1.8 · Progressão</div><h2>Missões e recompensas</h2></div><span class="tag">v1.8.0</span></div><div class="notice error">${esc(state.questError.message || 'Não foi possível carregar as missões.')}<br>Execute <code>supabase/migration-v1.8.0.sql</code> e recarregue a campanha.</div></section>`;
+  }
+  if (!state.questStatus?.started) return '';
+  const missions = Array.isArray(state.questStatus.missions) ? state.questStatus.missions : [];
+  const main = missions.filter(item => item.quest_type === 'main');
+  const side = missions.filter(item => item.quest_type === 'side');
+  const bounties = missions.filter(item => item.quest_type === 'bounty');
+  const card = mission => {
+    const current = Number(mission.progress_count || 0);
+    const target = Number(mission.objective_count || 1);
+    const pct = questProgressPercent(current, target);
+    const rewardItem = Number(mission.reward_item_quantity || 0) > 0 ? ` · ${Number(mission.reward_item_quantity)}× ${mission.reward_item_key}` : '';
+    let action = '';
+    if (isHost && mission.status === 'available') action = `<button class="button button-outline button-small" data-action="quest-activate" data-quest-key="${esc(mission.quest_key)}">Aceitar missão</button>`;
+    if (isHost && mission.status === 'active') action = `<button class="button button-primary button-small" data-action="quest-progress" data-quest-key="${esc(mission.quest_key)}">Registrar objetivo +1</button>`;
+    if (isHost && mission.status === 'completed') action = `<button class="button button-primary button-small" data-action="quest-claim" data-quest-key="${esc(mission.quest_key)}">Distribuir recompensas</button>`;
+    return `<article class="quest-card quest-status-${esc(mission.status)}"><div class="quest-card-top"><span class="tag ${mission.quest_type === 'main' ? 'tag-green' : ''}">${mission.quest_type === 'main' ? 'Missão principal' : mission.quest_type === 'bounty' ? 'Contrato' : 'Missão secundária'}</span><span class="quest-state-label">${esc(questStatusLabel(mission.status))}</span></div><h3>${esc(mission.title)}</h3><p>${esc(mission.description)}</p><div class="quest-objective"><div><strong>${esc(mission.objective_label || 'Objetivo')}</strong><span>${current}/${target}</span></div><div class="quest-progress-track"><i style="width:${pct}%"></i></div></div><div class="quest-rewards"><span>✦ ${formatXp(mission.xp_reward)} XP</span><span>◈ ${formatXp(mission.gold_reward)} moedas</span>${rewardItem ? `<span>${esc(rewardItem)}</span>` : ''}</div>${action ? `<div class="quest-card-actions">${action}</div>` : mission.status === 'active' && !isHost ? '<small class="muted-copy">O anfitrião registra o avanço dos objetivos conforme a companhia progride.</small>' : ''}</article>`;
+  };
+  const group = (title, rows, empty) => `<section class="quest-group"><div class="panel-title"><div><h3>${title}</h3><small>${rows.filter(item => ['active','completed','claimed'].includes(item.status)).length} de ${rows.length} iniciada(s) ou concluída(s)</small></div></div><div class="quest-card-grid">${rows.map(card).join('') || `<p class="muted-copy">${empty}</p>`}</div></section>`;
+  const eventLabels = { accepted: 'missão aceita', progress: 'objetivo atualizado', completed: 'missão concluída', rewarded: 'recompensas distribuídas' };
+  const history = (state.questStatus.events || []).map(event => `<li><div><strong>${esc(event.quest_title || event.quest_key)}</strong><span>${esc(eventLabels[event.event_type] || 'atualização')}</span></div><small>${Number(event.progress_after || 0)} etapa(s) · ${event.created_at ? new Date(event.created_at).toLocaleString('pt-BR') : ''}</small></li>`).join('');
+  return `<section class="panel quest-panel"><div class="quest-panel-heading"><div><div class="eyebrow">Etapa 1.8 · Jornada, experiência e recompensas</div><h2>Diário de missões</h2><p>Missões compartilhadas, objetivos registrados pelo anfitrião e recompensas distribuídas para todos os personagens participantes.</p></div><div class="quest-summary"><strong>${Number(state.questStatus.completed_count || 0)}</strong><small>concluída(s)</small><strong>${Number(state.questStatus.claimed_count || 0)}</strong><small>recompensa(s) entregue(s)</small></div></div>${group('Jornada principal',main,'As missões principais serão liberadas conforme a narrativa avançar.')}${group('Missões secundárias',side,'Converse com os NPCs para receber pedidos e missões.')}${bounties.length ? group('Contratos e desafios',bounties,'Nenhum contrato disponível.') : ''}<section class="quest-history"><div class="panel-title"><div><h3>Histórico da companhia</h3><small>Últimas atualizações de missões</small></div></div><ol>${history || '<li class="muted-copy">As atualizações aparecerão aqui conforme as missões avançarem.</li>'}</ol></section><div class="quest-host-note">${isHost ? 'Como anfitrião, registre cada etapa somente depois que a companhia cumprir o objetivo na história. A recompensa é distribuída uma única vez a todos os personagens da campanha.' : 'O progresso é compartilhado por toda a companhia. As recompensas são distribuídas pelo anfitrião após a conclusão.'}</div></section>`;
+}
+
+async function runQuestAction(rpcName, args, successMessage) {
+  const { data, error } = await state.client.rpc(rpcName, args);
+  if (error) throw error;
+  await refreshQuestStatus(state.activeCampaign.id);
+  render();
+  if (successMessage) showToast(successMessage);
+  return data;
+}
+
+async function claimLevelMilestone(characterId, levelRequired) {
+  const { data, error } = await state.client.rpc('bpa_v18_claim_level_reward', { p_character_id: characterId, p_level_required: Number(levelRequired) });
+  if (error) throw error;
+  showToast(`Marco de nível ${levelRequired} resgatado: ${data.gold_received} moedas${data.item_quantity ? ` e ${data.item_quantity} item(ns)` : ''}.`);
+  await refreshCharacter(characterId);
+  await characterAdventureModal(characterId, 'abilities');
 }
 
 function renderStoryPanel() {
@@ -1006,6 +1061,7 @@ function renderLobby() {
       </section>
     </div>
     ${renderStoryPanel()}
+    ${renderQuestPanel()}
     ${renderExplorationPanel()}
     ${renderCombatPanel()}
   `;
@@ -1045,6 +1101,7 @@ async function fetchCampaignData(campaignId) {
   await refreshStoryStatus(campaignId);
   await refreshExplorationStatus(campaignId);
   await refreshCombatStatus(campaignId);
+  await refreshQuestStatus(campaignId);
   render();
 }
 
@@ -1058,6 +1115,14 @@ async function refreshStoryStatus(campaignId) {
   }
   state.storyStatus = data || { started: false };
 }
+async function refreshQuestStatus(campaignId) {
+  state.questStatus = null;
+  state.questError = null;
+  const { data, error } = await state.client.rpc('bpa_v18_get_quest_status', { p_campaign_id: campaignId });
+  if (error) { state.questError = error; return; }
+  state.questStatus = data || { started: false, missions: [] };
+}
+
 async function subscribeCampaign(campaignId) {
   if (state.channel) await state.client.removeChannel(state.channel);
   state.online = [];
@@ -1079,6 +1144,12 @@ async function subscribeCampaign(campaignId) {
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bpa_campaign_combat_events_v15', filter: `campaign_id=eq.${campaignId}` }, async () => {
       try { await refreshCombatStatus(campaignId); render(); } catch (error) { console.error(error); }
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'bpa_campaign_quests_v18', filter: `campaign_id=eq.${campaignId}` }, async () => {
+      try { await refreshQuestStatus(campaignId); render(); } catch (error) { console.error(error); }
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bpa_campaign_quest_events_v18', filter: `campaign_id=eq.${campaignId}` }, async () => {
+      try { await refreshQuestStatus(campaignId); render(); } catch (error) { console.error(error); }
     })
     .on('presence', { event: 'sync' }, () => {
       const presence = state.channel?.presenceState() || {};
@@ -1259,7 +1330,7 @@ async function submitRollCheck(form) {
   overlay.setAttribute('aria-label', `Resultado de teste: ${naturalLabel}`);
   document.body.append(overlay);
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.7.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.8.0');
     await diceModule.play(overlay, {
       dice: result.rolls.map(value => ({ sides: 20, value })),
       theme: String(data.get('theme') || 'ixalan'),
@@ -1483,6 +1554,10 @@ async function handleAction(action, button) {
     case 'adventure-tab': await characterAdventureModal(button.dataset.id, button.dataset.tab || 'abilities'); break;
     case 'back-character-sheet': await characterSheetModal(button.dataset.id); break;
     case 'open-xp-award': openXpAwardModal(button.dataset.id); break;
+    case 'claim-level-milestone': await claimLevelMilestone(button.dataset.id, button.dataset.level); break;
+    case 'quest-activate': await runQuestAction('bpa_v18_activate_quest', { p_campaign_id: state.activeCampaign.id, p_quest_key: button.dataset.questKey }, 'Missão aceita pela companhia.'); break;
+    case 'quest-progress': { const result = await runQuestAction('bpa_v18_advance_quest', { p_campaign_id: state.activeCampaign.id, p_quest_key: button.dataset.questKey, p_delta: 1 }, null); showToast(result.status === 'completed' ? 'Objetivo concluído! A missão está pronta para receber recompensas.' : `Progresso registrado: ${result.progress_count}/${result.objective_count}.`); break; }
+    case 'quest-claim': { const result = await runQuestAction('bpa_v18_claim_quest_rewards', { p_campaign_id: state.activeCampaign.id, p_quest_key: button.dataset.questKey }, null); showToast(`Recompensas distribuídas para ${result.characters} personagem(ns): ${result.xp_per_character} XP e ${result.gold_per_character} moedas por personagem.`); await fetchCampaignData(state.activeCampaign.id); break; }
     case 'unlock-ability': await unlockCharacterAbility(button.dataset.id, button.dataset.ability); break;
     case 'toggle-equipment': await toggleCharacterEquipment(button.dataset.id, button.dataset.inventory, button.dataset.equipped === 'true'); break;
     case 'use-consumable': await useCharacterConsumable(button.dataset.id, button.dataset.inventory); break;
@@ -1496,7 +1571,7 @@ async function handleAction(action, button) {
     case 'create-campaign': if (!state.user) authModal('login'); else createCampaignModal(); break;
     case 'join-campaign': if (!state.user) authModal('login'); else joinCampaignModal(); break;
     case 'open-campaign': await openCampaign(button.dataset.id); break;
-    case 'back-dashboard': if (state.channel) await state.client.removeChannel(state.channel); state.channel = null; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null; state.combatStatus = null; state.combatError = null; await loadDashboard(); break;
+    case 'back-dashboard': if (state.channel) await state.client.removeChannel(state.channel); state.channel = null; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null; state.combatStatus = null; state.combatError = null; state.questStatus = null; state.questError = null; await loadDashboard(); break;
     case 'copy-code':
       try { await navigator.clipboard.writeText(state.activeCampaign.code); showToast('Código copiado. Compartilhe com os jogadores.'); }
       catch { showToast(`Código da campanha: ${state.activeCampaign.code}`); }
@@ -1541,7 +1616,7 @@ async function handleAction(action, button) {
       if (state.channel) await state.client.removeChannel(state.channel);
       state.channel = null;
       await state.client.auth.signOut();
-      state.session = null; state.user = null; state.characters = []; state.campaigns = []; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null; state.combatStatus = null; state.combatError = null;
+      state.session = null; state.user = null; state.characters = []; state.campaigns = []; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null; state.combatStatus = null; state.combatError = null; state.questStatus = null; state.questError = null;
       setConnection(false, 'Desconectado'); render(); showToast('Sessão encerrada.');
       break;
   }
