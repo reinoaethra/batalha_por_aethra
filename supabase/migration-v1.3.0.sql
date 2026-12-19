@@ -5,6 +5,9 @@
 
 create extension if not exists pgcrypto;
 
+-- Configure a identidade de replicação antes de qualquer operação de dados.
+alter table public.campaigns replica identity full;
+
 -- ---------------------------------------------------------------------------
 -- 1. Catálogo narrativo: conteúdo predefinido, versionável e sem IA externa.
 -- ---------------------------------------------------------------------------
@@ -71,6 +74,15 @@ create table if not exists public.bpa_campaign_narrative_events_v13 (
 create index if not exists bpa_campaign_narrative_events_recent_v13
   on public.bpa_campaign_narrative_events_v13(campaign_id,created_at desc);
 
+-- Ative RLS antes de inserir capítulos, missões e cenas.
+-- bpa_story_nodes_v13 possui uma FK autorreferente DEFERRABLE INITIALLY DEFERRED.
+-- Fazer ALTER TABLE após os INSERTs pode causar o erro 55006 (pending trigger events).
+alter table public.bpa_story_chapters_v13 enable row level security;
+alter table public.bpa_story_nodes_v13 enable row level security;
+alter table public.bpa_story_missions_v13 enable row level security;
+alter table public.bpa_story_votes_v13 enable row level security;
+alter table public.bpa_campaign_narrative_events_v13 enable row level security;
+
 -- ---------------------------------------------------------------------------
 -- 3. Conteúdo inicial: Capítulo I — Ecos na Estrada.
 -- Todos os caminhos iniciais convergem para a chegada a Valdora.
@@ -118,11 +130,6 @@ on conflict(node_key) do update set title=excluded.title,location=excluded.locat
 -- ---------------------------------------------------------------------------
 -- 4. RLS e permissões: catálogo legível; votos e eventos só por RPC.
 -- ---------------------------------------------------------------------------
-alter table public.bpa_story_chapters_v13 enable row level security;
-alter table public.bpa_story_nodes_v13 enable row level security;
-alter table public.bpa_story_missions_v13 enable row level security;
-alter table public.bpa_story_votes_v13 enable row level security;
-alter table public.bpa_campaign_narrative_events_v13 enable row level security;
 
 drop policy if exists bpa_story_chapters_read_v13 on public.bpa_story_chapters_v13;
 create policy bpa_story_chapters_read_v13 on public.bpa_story_chapters_v13 for select to authenticated using (active=true);
@@ -481,5 +488,3 @@ grant execute on function public.bpa_resolve_story_vote_v13(uuid) to authenticat
 grant execute on function public.bpa_resolve_story_tie_v13(uuid,text) to authenticated;
 grant execute on function public.bpa_advance_story_scene_v13(uuid) to authenticated;
 
--- Habilite replica identity completa para que a sala receba revisão de estado após votos.
-alter table public.campaigns replica identity full;

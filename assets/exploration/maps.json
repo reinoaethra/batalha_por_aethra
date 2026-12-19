@@ -1,0 +1,578 @@
+{
+  "version": "1.4.0",
+  "maps": [
+    {
+      "key": "acampamento-dos-saqueadores",
+      "name": "Acampamento dos Saqueadores",
+      "category": "Exploração",
+      "description": "Uma clareira irregular interrompe a floresta. Tendas improvisadas cercam uma fogueira apagada; carroças desmontadas, barris, caixas e estacas ocupam as bordas. A vegetação densa limita a visibilidade e deixa poucas rotas de entrada. O centro permanece relativamente livre, enquanto tendas e depósito oferecem cobertura, esconderijos e possíveis pistas sobre os ataques na estrada.",
+      "image": "./assets/maps/imagens/Gemini_Generated_Image_xw40tpxw40tpxw40.jpeg",
+      "imageWidth": 1344,
+      "imageHeight": 756,
+      "grid": {
+        "columns": 32,
+        "rows": 18,
+        "metersPerCell": 1.5
+      },
+      "markers": [
+        {
+          "key": "fogueira-acampamento",
+          "title": "Fogueira apagada",
+          "kind": "interesse",
+          "icon": "♨",
+          "x": 47,
+          "y": 39,
+          "hint": "Cinzas recentes e restos de uma refeição.",
+          "actions": [
+            "observar",
+            "examinar",
+            "procurar"
+          ]
+        },
+        {
+          "key": "tendas-acampamento",
+          "title": "Tendas dos saqueadores",
+          "kind": "interesse",
+          "icon": "⌂",
+          "x": 25,
+          "y": 17,
+          "hint": "Abrigos improvisados com pertences espalhados.",
+          "actions": [
+            "observar",
+            "examinar",
+            "procurar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "deposito-acampamento",
+          "title": "Depósito de caixas",
+          "kind": "objetivo",
+          "icon": "▣",
+          "x": 82,
+          "y": 72,
+          "hint": "Caixas, sacos e mercadorias reunidas no limite da clareira.",
+          "actions": [
+            "observar",
+            "examinar",
+            "procurar"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "bosque-das-vozes",
+      "name": "Bosque das Vozes",
+      "category": "Exploração",
+      "description": "Um trecho antigo da floresta, marcado por árvores enormes, raízes expostas, pedras cobertas de musgo e um riacho raso. Uma trilha sinuosa liga pequenas clareiras. O som da água e do vento dificulta distinguir passos e vozes. As raízes formam obstáculos naturais, mas também escondem passagens discretas e sinais de que alguém atravessa a mata com frequência.",
+      "image": "./assets/maps/imagens/Gemini_Generated_Image_a5o104a5o104a5o1.jpeg",
+      "imageWidth": 1344,
+      "imageHeight": 756,
+      "grid": {
+        "columns": 32,
+        "rows": 18,
+        "metersPerCell": 1.5
+      },
+      "markers": [
+        {
+          "key": "riacho-bosque",
+          "title": "Riacho raso",
+          "kind": "interesse",
+          "icon": "≈",
+          "x": 54,
+          "y": 50,
+          "hint": "Água clara passa entre pedras e raízes.",
+          "actions": [
+            "observar",
+            "examinar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "clareira-bosque",
+          "title": "Clareira silenciosa",
+          "kind": "interesse",
+          "icon": "✧",
+          "x": 23,
+          "y": 62,
+          "hint": "Um espaço aberto cercado por árvores antigas.",
+          "actions": [
+            "observar",
+            "procurar"
+          ]
+        },
+        {
+          "key": "pedras-musgo",
+          "title": "Pedras cobertas de musgo",
+          "kind": "pista",
+          "icon": "◇",
+          "x": 82,
+          "y": 26,
+          "hint": "Marcas quase apagadas aparecem na superfície.",
+          "actions": [
+            "observar",
+            "examinar",
+            "procurar"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "estrada-de-eldoria",
+      "name": "Estrada de Eldoria",
+      "category": "Exploração",
+      "description": "Uma estrada antiga atravessa uma floresta úmida. Uma carroça mercante tombou junto ao caminho; caixas ficaram espalhadas e marcas de arrasto cortam a lama. Ao norte, trilhas desaparecem entre árvores fechadas; a leste, uma elevação rochosa oferece visão do caminho. A chuva recente torna o terreno escorregadio e apaga parte dos rastros. A estrada permite investigar o ataque, procurar sobreviventes e seguir sinais em direção às colinas.",
+      "image": "./assets/maps/imagens/Gemini_Generated_Image_lbdo5glbdo5glbdo.jpeg",
+      "imageWidth": 1344,
+      "imageHeight": 756,
+      "grid": {
+        "columns": 32,
+        "rows": 18,
+        "metersPerCell": 1.5
+      },
+      "markers": [
+        {
+          "key": "carroca-tombada",
+          "title": "Carroça tombada",
+          "kind": "interesse",
+          "icon": "🛒",
+          "x": 42,
+          "y": 58,
+          "hint": "Madeira partida, caixas abertas e marcas de arrasto.",
+          "actions": [
+            "observar",
+            "examinar",
+            "procurar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "trilha-norte",
+          "title": "Trilha entre as árvores",
+          "kind": "entrada",
+          "icon": "↗",
+          "x": 74,
+          "y": 23,
+          "hint": "Uma passagem estreita segue para a mata e para as colinas.",
+          "actions": [
+            "observar",
+            "examinar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "marcas-lama",
+          "title": "Pegadas na lama",
+          "kind": "pista",
+          "icon": "⌕",
+          "x": 56,
+          "y": 69,
+          "hint": "Marcas recentes se cruzam perto da carroça.",
+          "actions": [
+            "observar",
+            "examinar",
+            "procurar"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "forja-de-valdora",
+      "name": "Forja de Valdora",
+      "category": "Interior",
+      "description": "A oficina de Maelis reúne fornalha, bigorna, bancada de ferramentas, prateleiras de armas, barris de água e carvão. A área central permite circular ao redor da bigorna; o calor da fornalha torna o canto de trabalho intenso e iluminado. Ferramentas, ligas metálicas e peças em reparo revelam os serviços realizados e podem indicar materiais necessários para melhorias.",
+      "image": "./assets/maps/imagens/Gemini_Generated_Image_cyek0qcyek0qcyek.jpeg",
+      "imageWidth": 1344,
+      "imageHeight": 756,
+      "grid": {
+        "columns": 32,
+        "rows": 18,
+        "metersPerCell": 1.5
+      },
+      "markers": [
+        {
+          "key": "fornalha-forja",
+          "title": "Fornalha",
+          "kind": "interesse",
+          "icon": "♨",
+          "x": 12,
+          "y": 18,
+          "hint": "O fogo mantém o metal aquecido.",
+          "actions": [
+            "observar",
+            "examinar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "bigorna-forja",
+          "title": "Bigorna de trabalho",
+          "kind": "npc",
+          "icon": "⚒",
+          "x": 45,
+          "y": 54,
+          "hint": "A superfície traz marcas de uso e reparos antigos.",
+          "actions": [
+            "observar",
+            "examinar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "prateleiras-forja",
+          "title": "Prateleiras de armas",
+          "kind": "objetivo",
+          "icon": "⚔",
+          "x": 81,
+          "y": 34,
+          "hint": "Equipamentos aguardam manutenção ou retirada.",
+          "actions": [
+            "observar",
+            "examinar",
+            "interagir"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "mina-de-ferro-sombrio",
+      "name": "Mina de Ferro Sombrio",
+      "category": "Masmorra",
+      "description": "Túneis escavados atravessam a rocha e se abrem em câmaras sustentadas por pilares de madeira. Trilhos e carrinhos facilitam o transporte de minério, enquanto poças e depósitos minerais tornam o piso irregular. A galeria principal é larga, mas passagens laterais estreitas podem esconder veios raros e áreas instáveis. O eco dos golpes e desabamentos torna difícil localizar a origem de ruídos.",
+      "image": "./assets/maps/imagens/Gemini_Generated_Image_zs0m5zs0m5zs0m5z.jpeg",
+      "imageWidth": 1344,
+      "imageHeight": 756,
+      "grid": {
+        "columns": 32,
+        "rows": 18,
+        "metersPerCell": 1.5
+      },
+      "markers": [
+        {
+          "key": "trilhos-mina",
+          "title": "Trilhos e carrinho",
+          "kind": "interesse",
+          "icon": "⚒",
+          "x": 26,
+          "y": 53,
+          "hint": "O carrinho está parado sobre trilhos enferrujados.",
+          "actions": [
+            "observar",
+            "examinar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "camara-mina",
+          "title": "Câmara principal",
+          "kind": "objetivo",
+          "icon": "▣",
+          "x": 55,
+          "y": 40,
+          "hint": "A galeria se alarga junto aos pilares de sustentação.",
+          "actions": [
+            "observar",
+            "procurar"
+          ]
+        },
+        {
+          "key": "poça-mina",
+          "title": "Poça na galeria",
+          "kind": "perigo",
+          "icon": "≈",
+          "x": 84,
+          "y": 76,
+          "hint": "A água cobre parte do piso e reflete uma luz azulada.",
+          "actions": [
+            "observar",
+            "examinar"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "portao-de-valdora",
+      "name": "Portão de Valdora",
+      "category": "Exploração",
+      "description": "A entrada fortificada de Valdora é formada por muralhas de pedra, torres de guarda e um portão de madeira reforçado. A estrada de pedra conduz ao posto de inspeção, onde carroças de mercadores aguardam autorização. Próximo ao portão há abrigos de carroça, pequenas bancas e pontos de observação usados pelos guardas para controlar quem entra e sai da cidade.",
+      "image": "./assets/maps/imagens/Gemini_Generated_Image_dq541adq541adq54.jpeg",
+      "imageWidth": 1344,
+      "imageHeight": 756,
+      "grid": {
+        "columns": 32,
+        "rows": 18,
+        "metersPerCell": 1.5
+      },
+      "markers": [
+        {
+          "key": "portao-principal",
+          "title": "Portão principal",
+          "kind": "entrada",
+          "icon": "⇧",
+          "x": 50,
+          "y": 21,
+          "hint": "A passagem entre as muralhas é vigiada.",
+          "actions": [
+            "observar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "posto-guarda",
+          "title": "Posto de inspeção",
+          "kind": "npc",
+          "icon": "⚑",
+          "x": 45,
+          "y": 56,
+          "hint": "Guardas verificam documentos e cargas.",
+          "actions": [
+            "observar",
+            "examinar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "carrocas-portao",
+          "title": "Carroças de mercadores",
+          "kind": "interesse",
+          "icon": "🛒",
+          "x": 80,
+          "y": 73,
+          "hint": "Mercadorias aguardam inspeção.",
+          "actions": [
+            "observar",
+            "examinar",
+            "interagir"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "praca-do-mercado-de-valdora",
+      "name": "Praça do Mercado de Valdora",
+      "category": "Cidade",
+      "description": "A praça central de Valdora é movimentada por barracas com toldos, carrinhos, cestos e fachadas de lojas. Uma fonte e um poço ocupam a área central, enquanto ruas conectam a praça aos bairros. Comerciantes, guardas e viajantes formam uma rede de rumores e contatos. As bancas oferecem suprimentos e notícias, mas conversas discretas exigem atenção ao movimento ao redor.",
+      "image": "./assets/maps/imagens/Gemini_Generated_Image_30p9dg30p9dg30p9.jpeg",
+      "imageWidth": 1344,
+      "imageHeight": 756,
+      "grid": {
+        "columns": 32,
+        "rows": 18,
+        "metersPerCell": 1.5
+      },
+      "markers": [
+        {
+          "key": "fonte-praca",
+          "title": "Fonte central",
+          "kind": "interesse",
+          "icon": "♧",
+          "x": 49,
+          "y": 50,
+          "hint": "Moradores se reúnem ao redor da água.",
+          "actions": [
+            "observar",
+            "examinar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "bancas-praca",
+          "title": "Bancas do mercado",
+          "kind": "npc",
+          "icon": "▤",
+          "x": 21,
+          "y": 30,
+          "hint": "Mercadores expõem alimentos, ferramentas e mercadorias.",
+          "actions": [
+            "observar",
+            "examinar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "rua-norte-praca",
+          "title": "Rua da sede da guarda",
+          "kind": "entrada",
+          "icon": "↗",
+          "x": 77,
+          "y": 15,
+          "hint": "Uma rua segue para os edifícios administrativos.",
+          "actions": [
+            "observar",
+            "interagir"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ruinas-da-torre-partida",
+      "name": "Ruínas da Torre Partida",
+      "category": "Exploração",
+      "description": "As ruínas de uma antiga torre de vigia se espalham sobre fundações de pedra. Salas sem teto cercam um pátio central; uma escadaria quebrada, colunas caídas e entulho indicam o colapso parcial. A vegetação tomou as frestas e alguns corredores parecem terminar em paredes de pedra. Uma passagem estreita pode conduzir a níveis inferiores.",
+      "image": "./assets/maps/imagens/Gemini_Generated_Image_i5qvc8i5qvc8i5qv.jpeg",
+      "imageWidth": 1344,
+      "imageHeight": 756,
+      "grid": {
+        "columns": 32,
+        "rows": 18,
+        "metersPerCell": 1.5
+      },
+      "markers": [
+        {
+          "key": "patio-ruinas",
+          "title": "Pátio central",
+          "kind": "interesse",
+          "icon": "◇",
+          "x": 49,
+          "y": 49,
+          "hint": "O pátio está tomado por pedras e vegetação.",
+          "actions": [
+            "observar",
+            "examinar",
+            "procurar"
+          ]
+        },
+        {
+          "key": "escada-ruinas",
+          "title": "Escadaria quebrada",
+          "kind": "perigo",
+          "icon": "⇧",
+          "x": 72,
+          "y": 23,
+          "hint": "Degraus partidos sobem até uma seção desabada.",
+          "actions": [
+            "observar",
+            "examinar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "sala-leste-ruinas",
+          "title": "Sala lateral",
+          "kind": "interesse",
+          "icon": "⌂",
+          "x": 80,
+          "y": 55,
+          "hint": "Uma sala sem teto conserva fragmentos de mobiliário.",
+          "actions": [
+            "observar",
+            "examinar",
+            "procurar"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "santuario-submerso",
+      "name": "Santuário Submerso",
+      "category": "Masmorra",
+      "description": "Um templo antigo parcialmente inundado ocupa uma câmara subterrânea. Plataformas de pedra, canais de água, pilares e mosaicos gastos conduzem até um altar central. Pontes estreitas ligam áreas secas, enquanto trechos de água profunda impedem a passagem. Duas salas laterais guardam vestígios de rituais e inscrições antigas que podem revelar a função do santuário.",
+      "image": "./assets/maps/imagens/Gemini_Generated_Image_fv97k1fv97k1fv97.jpeg",
+      "imageWidth": 1344,
+      "imageHeight": 756,
+      "grid": {
+        "columns": 32,
+        "rows": 18,
+        "metersPerCell": 1.5
+      },
+      "markers": [
+        {
+          "key": "altar-santuario",
+          "title": "Altar central",
+          "kind": "objetivo",
+          "icon": "✦",
+          "x": 51,
+          "y": 49,
+          "hint": "O altar domina a câmara principal.",
+          "actions": [
+            "observar",
+            "examinar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "ponte-santuario",
+          "title": "Ponte de pedra",
+          "kind": "entrada",
+          "icon": "⇢",
+          "x": 51,
+          "y": 79,
+          "hint": "Uma ponte estreita liga a plataforma de entrada.",
+          "actions": [
+            "observar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "mosaico-santuario",
+          "title": "Mosaico antigo",
+          "kind": "pista",
+          "icon": "▦",
+          "x": 19,
+          "y": 36,
+          "hint": "As pedras formam símbolos parcialmente gastos.",
+          "actions": [
+            "observar",
+            "examinar",
+            "procurar"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "taverna-javali-dourado",
+      "name": "Taverna Javali Dourado",
+      "category": "Interior",
+      "description": "O interior da taverna reúne salão de refeições, balcão, lareira, escada, cozinha parcial e porta dos fundos. Mesas e bancos ocupam o centro, deixando corredores entre áreas de circulação. O balcão organiza o atendimento e oferece visão do salão, enquanto cozinha e depósito guardam suprimentos. A estalagem funciona como ponto de descanso, encontro e circulação de rumores.",
+      "image": "./assets/maps/imagens/Gemini_Generated_Image_pzv5vzpzv5vzpzv5.jpeg",
+      "imageWidth": 1344,
+      "imageHeight": 756,
+      "grid": {
+        "columns": 32,
+        "rows": 18,
+        "metersPerCell": 1.5
+      },
+      "markers": [
+        {
+          "key": "balcao-taverna",
+          "title": "Balcão da taverna",
+          "kind": "npc",
+          "icon": "▰",
+          "x": 55,
+          "y": 18,
+          "hint": "O atendimento e as conversas passam pelo balcão.",
+          "actions": [
+            "observar",
+            "interagir"
+          ]
+        },
+        {
+          "key": "lareira-taverna",
+          "title": "Lareira",
+          "kind": "interesse",
+          "icon": "♨",
+          "x": 12,
+          "y": 23,
+          "hint": "O fogo aquece o salão e ilumina as mesas próximas.",
+          "actions": [
+            "observar",
+            "examinar"
+          ]
+        },
+        {
+          "key": "porta-fundos-taverna",
+          "title": "Porta dos fundos",
+          "kind": "entrada",
+          "icon": "⇢",
+          "x": 94,
+          "y": 55,
+          "hint": "Uma saída discreta dá acesso ao pátio.",
+          "actions": [
+            "observar",
+            "interagir"
+          ]
+        }
+      ]
+    }
+  ]
+}

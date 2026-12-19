@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-// Batalha por Aethra v1.3.0 — Mestre Virtual, escolhas narrativas e missões compartilhadas.
+// Batalha por Aethra v1.4.0 — Mestre Virtual, exploração, investigação e mundo interativo.
 import { ATTRIBUTE_DEFS, ATTRIBUTE_KEYS, ATTRIBUTE_BUDGET, ATTRIBUTE_MIN, ATTRIBUTE_MAX, CLASS_OPTIONS, ANCESTRIES, SKILLS, PROFICIENCY_BONUS, modifier, formatModifier, validateAttributes, deriveStats, rollD20 } from './assets/js/character-rules.js';
 import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus } from './assets/js/adventure-rules.js';
 import { availableStoryOptions } from './assets/js/narrative-rules.js';
@@ -29,8 +29,24 @@ const state = {
   rollDraft: null,
   adventureContext: null,
   storyStatus: null,
-  storyError: null
+  storyError: null,
+  explorationStatus: null,
+  explorationError: null,
+  explorationMaps: [],
+  explorationNpcs: []
 };
+
+async function loadExplorationAssets() {
+  const [mapsResponse, npcsResponse] = await Promise.all([
+    fetch('./assets/exploration/maps.json?v=1.4.0'),
+    fetch('./assets/npcs/catalogo-publico.json?v=1.4.0')
+  ]);
+  if (!mapsResponse.ok || !npcsResponse.ok) throw new Error('Não foi possível carregar o catálogo de mapas e NPCs da v1.4.0.');
+  const [mapsData, npcsData] = await Promise.all([mapsResponse.json(), npcsResponse.json()]);
+  state.explorationMaps = Array.isArray(mapsData.maps) ? mapsData.maps : [];
+  state.explorationNpcs = Array.isArray(npcsData.npcs) ? npcsData.npcs : [];
+  if (!state.explorationMaps.length || !state.explorationNpcs.length) throw new Error('O catálogo de exploração está vazio ou incompleto.');
+}
 
 function esc(value = '') {
   return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -500,6 +516,136 @@ function missionStatusLabel(status) {
   return ({ available: 'Disponível', active: 'Em andamento', completed: 'Concluída', failed: 'Falhou' })[status] || 'Disponível';
 }
 
+function currentExplorationMap() {
+  const key = state.explorationStatus?.active_map_key || 'estrada-de-eldoria';
+  return state.explorationMaps.find(item => item.key === key) || state.explorationMaps[0] || null;
+}
+function explorationMemberCharacter() {
+  return state.members.find(member => member.user_id === state.user?.id)?.character_id || null;
+}
+function renderExplorationPanel() {
+  if (!state.activeCampaign || !state.storyStatus?.started) return '';
+  const campaign = state.activeCampaign;
+  const isHost = campaign.created_by === state.user.id;
+  if (state.explorationError) {
+    return `<section class="panel exploration-panel"><div class="panel-title"><div><div class="eyebrow">Exploração · v1.4.0</div><h2>O mundo aguarda configuração</h2></div><span class="tag">Sistema de exploração</span></div><div class="notice error">${esc(state.explorationError.message || 'Não foi possível carregar a exploração.')}<br>Execute <code>supabase/migration-v1.4.0.sql</code> e, em seguida, o SQL privado de NPCs fornecido separadamente no Supabase. Atualize a sala.</div></section>`;
+  }
+  if (!state.explorationStatus?.started) {
+    return `<section class="panel exploration-panel"><div class="eyebrow">Exploração do mundo</div><h2>Preparando os caminhos de Aethra…</h2><p class="muted-copy">O cenário e os pontos de interesse serão sincronizados com a companhia.</p></section>`;
+  }
+  const map = currentExplorationMap();
+  if (!map) return '';
+  const explorationState = state.explorationStatus.state || {};
+  const discovered = new Set(explorationState.discovered_points || []);
+  const revealed = Array.isArray(explorationState.revealed_markers) ? explorationState.revealed_markers : [];
+  const markers = [...(map.markers || []), ...revealed.filter(item => !map.markers.some(marker => marker.key === item.key))];
+  const markerButtons = markers.map(marker => `<button class="exploration-marker ${discovered.has(marker.key) ? 'is-discovered' : ''}" style="left:${Number(marker.x)}%;top:${Number(marker.y)}%" data-action="open-map-point" data-point-key="${esc(marker.key)}" title="${esc(marker.title)}"><span>${esc(marker.icon || '⌕')}</span><small>${esc(marker.title)}</small></button>`).join('');
+  const discoveredN = discovered.size;
+  const npcTalked = new Set(explorationState.npc_talked || []);
+  const npcs = state.explorationNpcs.filter(npc => npc.mapKey === map.key);
+  const npcCards = npcs.map(npc => `<article class="exploration-npc-card"><img src="${esc(npc.portrait)}" alt="Retrato de ${esc(npc.name)}"><div class="exploration-npc-copy"><span class="eyebrow">${esc(npc.role)}</span><strong>${esc(npc.name)}</strong><small>${esc(npc.faction || npc.location)}</small><p>${esc(npc.publicInfo)}</p><div class="exploration-npc-actions"><button class="button button-primary button-small" data-action="npc-talk" data-npc-key="${esc(npc.key)}">${npcTalked.has(npc.key) ? 'Conversar novamente' : 'Conversar'}</button>${isHost ? `<button class="button button-quiet button-small" data-action="npc-master-notes" data-npc-key="${esc(npc.key)}">Notas do Mestre</button>` : ''}</div></div></article>`).join('');
+  const markerList = markers.map(marker => `<button class="exploration-point-row" data-action="open-map-point" data-point-key="${esc(marker.key)}"><span class="exploration-point-icon">${esc(marker.icon || '⌕')}</span><span><strong>${esc(marker.title)}</strong><small>${discovered.has(marker.key) ? 'Investigado' : esc(marker.kind || 'Ponto de interesse')}</small></span><span class="exploration-point-arrow">›</span></button>`).join('');
+  const recentEvents = (state.explorationStatus.events || []).slice(0,4).map(event => `<li><span>${esc(event.payload?.message || event.payload?.title || (event.event_type === 'npc_dialogue' ? 'Conversa com NPC' : event.event_type === 'map_changed' ? 'Cenário alterado' : 'Investigação realizada'))}</span><small>${formatDate(event.created_at)}</small></li>`).join('');
+  return `<section class="panel exploration-panel">
+    <div class="exploration-heading"><div><div class="eyebrow">Mestre Virtual · mundo vivo</div><h2>Exploração e Interação</h2><p>Observe, examine e procure sinais. As descobertas e os resultados de D20 ficam registrados para toda a companhia.</p></div><div class="exploration-heading-actions"><span class="tag tag-green">${discoveredN} descoberta(s)</span>${isHost ? `<button class="button button-outline button-small" data-action="select-exploration-map">Trocar cenário</button>` : ''}</div></div>
+    <div class="exploration-map-title"><div><span class="tag">${esc(map.category)}</span><h3>${esc(map.name)}</h3><p>${esc(map.description)}</p></div><div class="exploration-scale"><strong>${Number(map.grid?.columns || 32)} × ${Number(map.grid?.rows || 18)}</strong><small>células · ${Number(map.grid?.metersPerCell || 1.5).toLocaleString('pt-BR')} m/célula</small></div></div>
+    <div class="exploration-map-stage"><img src="${esc(map.image)}" alt="Mapa de ${esc(map.name)}" loading="lazy">${markerButtons}<div class="exploration-map-caption"><span>${esc(map.name)}</span><span>Selecione um marcador para interagir</span></div></div>
+    <div class="exploration-toolbar"><button class="button button-primary" data-action="search-exploration-area">⌕ Procurar pistas ocultas</button><span>As buscas usam Percepção ou Investigação e podem revelar novos marcadores.</span></div>
+    <div class="exploration-lower-grid"><section><div class="panel-title"><div><h3>Pontos do cenário</h3><small>Referências permanentes e descobertas</small></div></div><div class="exploration-point-list">${markerList || '<p class="muted-copy">Nenhum ponto cadastrado neste cenário.</p>'}</div></section><section><div class="panel-title"><div><h3>Registro de exploração</h3><small>Acontecimentos recentes da companhia</small></div></div><ol class="exploration-event-list">${recentEvents || '<li><span>Nenhuma investigação registrada ainda.</span></li>'}</ol></section></div>
+    <section class="exploration-npcs"><div class="panel-title"><div><h3>Personagens neste local</h3><small>NPCs que podem conversar com a companhia</small></div></div><div class="exploration-npc-grid">${npcCards || '<p class="muted-copy">Nenhum NPC cadastrado neste cenário.</p>'}</div></section>
+  </section>`;
+}
+function findExplorationMarker(pointKey) {
+  const map = currentExplorationMap();
+  if (!map) return null;
+  const hidden = state.explorationStatus?.state?.revealed_markers || [];
+  return [...(map.markers || []), ...hidden].find(item => item.key === pointKey) || null;
+}
+function openExplorationPointModal(pointKey) {
+  const marker = findExplorationMarker(pointKey);
+  if (!marker) throw new Error('Este ponto não está disponível no cenário atual.');
+  const labels = { observar: 'Observar', examinar: 'Examinar', procurar: 'Procurar', interagir: 'Interagir' };
+  const actions = (marker.actions || ['observar','examinar','interagir']).map(action => `<button class="button button-outline exploration-action-button" data-action="explore-point" data-point-key="${esc(marker.key)}" data-explore-action="${esc(action)}">${labels[action] || esc(action)}</button>`).join('');
+  openModal(`<div class="modal-kicker">Ponto de interesse · ${esc(marker.kind || 'cenário')}</div><h2>${esc(marker.title)}</h2><p class="modal-description">${esc(marker.hint || marker.description || 'Um detalhe do cenário chama a atenção da companhia.')}</p><div class="exploration-modal-actions">${actions}</div><p class="field-hint">Algumas ações solicitam um teste D20. O personagem ativo da sua conta será usado e o resultado será registrado no histórico.</p>`, true);
+}
+function openExplorationMapModal() {
+  if (state.activeCampaign?.created_by !== state.user?.id) throw new Error('Somente o anfitrião pode trocar o cenário compartilhado.');
+  const options = state.explorationMaps.map(map => `<button class="exploration-map-choice ${map.key === state.explorationStatus?.active_map_key ? 'current' : ''}" data-action="set-exploration-map" data-map-key="${esc(map.key)}"><img src="${esc(map.image)}" alt=""><span><strong>${esc(map.name)}</strong><small>${esc(map.category)} · ${esc(map.description.slice(0,105))}…</small></span>${map.key === state.explorationStatus?.active_map_key ? '<em>Atual</em>' : ''}</button>`).join('');
+  openModal(`<div class="modal-kicker">Controle do anfitrião</div><h2>Escolher cenário</h2><p class="modal-description">A mudança de mapa é sincronizada com todos os integrantes da companhia.</p><div class="exploration-map-choice-list">${options}</div>`, true);
+}
+function openNpcDialogueModal(npc) {
+  openModal(`<div class="npc-dialogue-head"><img src="${esc(npc.portrait)}" alt=""><div><div class="modal-kicker">${esc(npc.role)} · ${esc(npc.faction || '')}</div><h2>${esc(npc.name)}</h2><small>${esc(npc.location)}</small></div></div><div class="npc-dialogue-quote">“${esc(npc.openingDialogue)}”</div><h3>O que a companhia sabe</h3><p class="modal-description">${esc(npc.publicInfo)}</p><h3>Serviços e interações</h3><p class="modal-description">${esc(npc.services)}</p><div class="npc-tags">${(npc.tags || []).map(tag => `<span class="tag">${esc(tag)}</span>`).join('')}</div><div class="modal-actions"><button class="button button-primary" data-action="close-modal">Fechar conversa</button></div>`, true);
+}
+function openNpcMasterNotesModal(npc, notes) {
+  openModal(`<div class="modal-kicker">Conteúdo reservado · somente anfitrião</div><h2>${esc(npc.name)} — Notas do Mestre</h2><div class="npc-private-note"><strong>Personalidade</strong><p>${esc(notes.personality)}</p></div><div class="npc-private-note"><strong>Voz e maneira de falar</strong><p>${esc(notes.voice)}</p></div><div class="npc-private-note"><strong>Motivação / objetivo</strong><p>${esc(notes.goal)}</p></div><div class="npc-private-note secret"><strong>Segredo — não revelar espontaneamente</strong><p>${esc(notes.secret)}</p></div><div class="npc-private-note"><strong>Como conquistar confiança</strong><p>${esc(notes.trust_guide)}</p></div><div class="modal-actions"><button class="button button-primary" data-action="close-modal">Fechar notas</button></div>`, true);
+}
+async function refreshExplorationStatus(campaignId) {
+  state.explorationStatus = null;
+  if (!state.explorationMaps.length || !state.explorationNpcs.length) {
+    state.explorationError = state.explorationError || new Error('Os catálogos locais de mapas e NPCs não foram carregados.');
+    return;
+  }
+  state.explorationError = null;
+  if (!state.storyStatus?.started) { state.explorationStatus = { started: false }; return; }
+  const { data, error } = await state.client.rpc('bpa_get_exploration_status_v14', { p_campaign_id: campaignId });
+  if (error) { state.explorationError = error; return; }
+  state.explorationStatus = data || { started: false };
+}
+async function playExplorationDice(result, title) {
+  const roll = result.roll;
+  if (!roll) return;
+  const successLabel = roll.critical === 'success' ? 'SUCESSO CRÍTICO' : roll.critical === 'failure' ? 'FALHA CRÍTICA' : roll.success ? 'SUCESSO' : 'FALHA';
+  const overlay = document.createElement('div');
+  overlay.className = 'dice-overlay';
+  overlay.setAttribute('role','dialog'); overlay.setAttribute('aria-modal','true'); overlay.setAttribute('aria-label','Resultado de investigação D20');
+  document.body.append(overlay);
+  const resultHtml = `<div class="v426-universal-final"><span>${successLabel}</span><strong>${roll.total}</strong><small>D20 ${roll.natural} · Bônus ${formatModifier(roll.bonus)} · ${esc(roll.skill_key || 'Perícia')} · CD ${roll.dc}</small></div>`;
+  try {
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.4.0');
+    await diceModule.play(overlay,{dice:[{sides:20,value:Number(roll.natural)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(title||'Investigação'),kicker:`${String(roll.skill_key||'PERÍCIA').toUpperCase()} · ${String(roll.character_name||'AVENTUREIRO').toUpperCase()}`,seed:(Date.now() ^ Number(roll.natural)*997)>>>0,resultHtml});
+  } catch (error) {
+    console.error('Animação D20 de exploração indisponível:',error);
+    overlay.innerHTML = `<div class="dice-result-fallback"><span>${successLabel}</span><strong>${roll.total}</strong><p>D20 ${roll.natural} + ${formatModifier(roll.bonus)} contra CD ${roll.dc}.</p><button class="button button-primary" data-action="dismiss-roll">Continuar</button></div>`;
+  }
+}
+async function performExplorationAction(pointKey, actionKey) {
+  if (!state.activeCampaign) throw new Error('Abra uma campanha primeiro.');
+  const { data, error } = await state.client.rpc('bpa_explore_action_v14', {
+    p_campaign_id: state.activeCampaign.id,
+    p_map_key: state.explorationStatus?.active_map_key,
+    p_point_key: pointKey,
+    p_action_key: actionKey,
+    p_character_id: explorationMemberCharacter()
+  });
+  if (error) throw error;
+  closeModal();
+  await refreshExplorationStatus(state.activeCampaign.id);
+  if (state.storyStatus?.started) await refreshStoryStatus(state.activeCampaign.id);
+  render();
+  const label = data.success ? 'Resultado da exploração' : 'Investigação inconclusiva';
+  openModal(`<div class="modal-kicker">${data.roll ? 'Teste D20 registrado' : 'Interação com o cenário'}</div><h2>${esc(data.title || 'Ponto investigado')}</h2><div class="exploration-result ${data.success ? 'success' : 'failure'}"><strong>${label}</strong><p>${esc(data.message || 'A companhia concluiu a interação.')}</p>${data.roll ? `<small>${esc(data.roll.character_name)} · D20 ${data.roll.natural} ${data.roll.bonus >= 0 ? '+' : ''}${data.roll.bonus} = ${data.roll.total} / CD ${data.roll.dc}</small>` : ''}</div>${data.revealed_marker ? '<div class="notice">Um novo marcador foi revelado no mapa. A companhia pode examiná-lo agora.</div>' : ''}<div class="modal-actions"><button class="button button-primary" data-action="close-modal">Continuar</button></div>`, true);
+  if (data.roll) await playExplorationDice(data, data.title);
+}
+async function performAreaSearch() {
+  await performExplorationAction('__area_search__','procurar');
+}
+async function talkToNpc(npcKey) {
+  const npc = state.explorationNpcs.find(item => item.key === npcKey);
+  if (!npc) throw new Error('NPC não encontrado no catálogo público.');
+  const { error } = await state.client.rpc('bpa_record_npc_talk_v14',{p_campaign_id:state.activeCampaign.id,p_npc_key:npcKey});
+  if (error) throw error;
+  await refreshExplorationStatus(state.activeCampaign.id);
+  render();
+  openNpcDialogueModal(npc);
+}
+async function showNpcMasterNotes(npcKey) {
+  const npc = state.explorationNpcs.find(item => item.key === npcKey);
+  if (!npc) throw new Error('NPC não encontrado.');
+  const { data, error } = await state.client.rpc('bpa_get_npc_master_notes_v14',{p_campaign_id:state.activeCampaign.id,p_npc_key:npcKey});
+  if (error) throw error;
+  openNpcMasterNotesModal(npc,data);
+}
+
 function renderStoryPanel() {
   const campaign = state.activeCampaign;
   if (!campaign) return '';
@@ -569,6 +715,7 @@ function renderLobby() {
       </section>
     </div>
     ${renderStoryPanel()}
+    ${renderExplorationPanel()}
   `;
 }
 
@@ -604,6 +751,7 @@ async function fetchCampaignData(campaignId) {
   state.activeCampaign = campaignResult.data;
   state.members = membersResult.data || [];
   await refreshStoryStatus(campaignId);
+  await refreshExplorationStatus(campaignId);
   render();
 }
 
@@ -625,6 +773,12 @@ async function subscribeCampaign(campaignId) {
       try { await fetchCampaignData(campaignId); } catch (error) { console.error(error); }
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'campaign_members', filter: `campaign_id=eq.${campaignId}` }, async () => {
+      try { await fetchCampaignData(campaignId); } catch (error) { console.error(error); }
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'bpa_campaign_exploration_v14', filter: `campaign_id=eq.${campaignId}` }, async () => {
+      try { await fetchCampaignData(campaignId); } catch (error) { console.error(error); }
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bpa_campaign_exploration_events_v14', filter: `campaign_id=eq.${campaignId}` }, async () => {
       try { await fetchCampaignData(campaignId); } catch (error) { console.error(error); }
     })
     .on('presence', { event: 'sync' }, () => {
@@ -652,6 +806,7 @@ async function openCampaign(campaignId) {
   } catch (error) {
     console.error(error);
     state.activeCampaign = null;
+    state.explorationStatus = null;
     showToast(error.message || 'Não foi possível abrir esta campanha.', 'error');
     await loadDashboard();
   }
@@ -662,6 +817,8 @@ async function leaveActiveView() {
   state.activeCampaign = null;
   state.storyStatus = null;
   state.storyError = null;
+  state.explorationStatus = null;
+  state.explorationError = null;
   state.members = [];
   state.online = [];
   await loadDashboard();
@@ -801,7 +958,7 @@ async function submitRollCheck(form) {
   overlay.setAttribute('aria-label', `Resultado de teste: ${naturalLabel}`);
   document.body.append(overlay);
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.3.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.4.0');
     await diceModule.play(overlay, {
       dice: result.rolls.map(value => ({ sides: 20, value })),
       theme: String(data.get('theme') || 'ixalan'),
@@ -1013,7 +1170,7 @@ async function handleAction(action, button) {
     case 'create-campaign': if (!state.user) authModal('login'); else createCampaignModal(); break;
     case 'join-campaign': if (!state.user) authModal('login'); else joinCampaignModal(); break;
     case 'open-campaign': await openCampaign(button.dataset.id); break;
-    case 'back-dashboard': if (state.channel) await state.client.removeChannel(state.channel); state.channel = null; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; await loadDashboard(); break;
+    case 'back-dashboard': if (state.channel) await state.client.removeChannel(state.channel); state.channel = null; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null; await loadDashboard(); break;
     case 'copy-code':
       try { await navigator.clipboard.writeText(state.activeCampaign.code); showToast('Código copiado. Compartilhe com os jogadores.'); }
       catch { showToast(`Código da campanha: ${state.activeCampaign.code}`); }
@@ -1025,6 +1182,18 @@ async function handleAction(action, button) {
     case 'resolve-story-vote': { const outcome = await runStoryAction('bpa_resolve_story_vote_v13', { p_campaign_id: state.activeCampaign.id }, null); showToast(outcome.status === 'resolved' ? 'A escolha mais votada foi aplicada.' : outcome.status === 'tie_break' ? 'Empate! Uma nova votação foi aberta.' : 'Empate persistente. O anfitrião decidirá.'); break; }
     case 'story-host-tie': await runStoryAction('bpa_resolve_story_tie_v13', { p_campaign_id: state.activeCampaign.id, p_option_key: button.dataset.optionKey }, 'Desempate resolvido.'); break;
     case 'advance-story': await runStoryAction('bpa_advance_story_scene_v13', { p_campaign_id: state.activeCampaign.id }, 'A história avançou.'); break;
+    case 'select-exploration-map': openExplorationMapModal(); break;
+    case 'set-exploration-map': {
+      const result = await state.client.rpc('bpa_set_exploration_map_v14',{p_campaign_id:state.activeCampaign.id,p_map_key:button.dataset.mapKey});
+      if (result.error) throw result.error;
+      state.explorationStatus = result.data; closeModal(); render(); showToast('O cenário da companhia foi atualizado.');
+      break;
+    }
+    case 'open-map-point': openExplorationPointModal(button.dataset.pointKey); break;
+    case 'explore-point': await performExplorationAction(button.dataset.pointKey,button.dataset.exploreAction); break;
+    case 'search-exploration-area': await performAreaSearch(); break;
+    case 'npc-talk': await talkToNpc(button.dataset.npcKey); break;
+    case 'npc-master-notes': await showNpcMasterNotes(button.dataset.npcKey); break;
     case 'leave-campaign': {
       const result = await state.client.rpc('leave_campaign', { p_campaign_id: state.activeCampaign.id });
       if (result.error) showToast(result.error.message, 'error'); else { await leaveActiveView(); showToast('Você saiu da campanha.'); }
@@ -1040,7 +1209,7 @@ async function handleAction(action, button) {
       if (state.channel) await state.client.removeChannel(state.channel);
       state.channel = null;
       await state.client.auth.signOut();
-      state.session = null; state.user = null; state.characters = []; state.campaigns = []; state.activeCampaign = null; state.storyStatus = null; state.storyError = null;
+      state.session = null; state.user = null; state.characters = []; state.campaigns = []; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null;
       setConnection(false, 'Desconectado'); render(); showToast('Sessão encerrada.');
       break;
   }
@@ -1091,7 +1260,7 @@ modalRoot.addEventListener('click', async event => {
     }
     return;
   }
-  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check'].includes(action)) {
+  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-master-notes'].includes(action)) {
     if (state.busy) return;
     state.busy = true;
     try { await handleAction(action, actionTarget); } catch (error) { console.error(error); showToast(error.message || 'Não foi possível concluir a operação.', 'error'); }
@@ -1140,6 +1309,7 @@ modalRoot.addEventListener('submit', async event => {
 });
 
 async function boot() {
+  try { await loadExplorationAssets(); } catch (error) { console.error(error); state.explorationError = error; }
   if (!initializeClient()) { render(); return; }
   setConnection(false, 'Verificando conta');
   const { data, error } = await state.client.auth.getSession();
