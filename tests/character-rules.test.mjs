@@ -10,7 +10,7 @@ const scripted = (...values) => {
   return () => values[index++];
 };
 
-test('as seis classes começam com distribuição válida de 12 pontos', () => {
+test('as oito classes começam com distribuição válida de 12 pontos', () => {
   for (const characterClass of CLASS_OPTIONS) {
     const result = validateAttributes(characterClass.preset);
     assert.equal(result.valid, true, `${characterClass.name} precisa ter distribuição válida`);
@@ -72,4 +72,16 @@ test('vantagem guarda o maior D20 e desvantagem guarda o menor', () => {
 test('atributos exportados cobrem exatamente seis chaves', () => {
   assert.equal(ATTRIBUTE_KEYS.length, 6);
   assert.equal(new Set(ATTRIBUTE_KEYS).size, 6);
+});
+
+
+test('as oito classes visíveis têm os nomes simplificados', () => {
+  assert.deepEqual(CLASS_OPTIONS.map(item => item.name), ['Guerreiro','Paladino','Arcano','Patrulheiro','Assassino','Clérigo','Invocador','Druida']);
+});
+
+test('o Clérigo é descrito como curandeiro com cura própria, de aliados e ressurreição', () => {
+  const cleric = CLASS_OPTIONS.find(item => item.id === 'oraculo');
+  assert.ok(cleric);
+  assert.match(cleric.desc, /curar a si mesmo e aliados/i);
+  assert.match(cleric.desc, /ressuscitar um aliado caído/i);
 });

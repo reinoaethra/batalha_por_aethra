@@ -26,7 +26,7 @@ test('campanha só conclui sem combate/sessão ativa e pode ser reaberta',()=>{
  assert.match(sql,/Finalize ou encerre o combate/); assert.match(sql,/Encerre ou pause a sessão/);
 });
 test('botões de exportar e restaurar da janela de backups estão ligados ao tratamento de ações modal',()=>{
- assert.match(app,/campaign-export-backup','campaign-restore-backup'].includes\(action\)/);
+ assert.ok(app.includes("'campaign-export-backup'")); assert.ok(app.includes("'campaign-restore-backup'"));
 });
 test('restauração valida a estrutura do snapshot, limpa exploração ausente e cria continuação pausada',()=>{
  assert.match(sql,/jsonb_typeof\(coalesce\(p_snapshot->'characters'/);

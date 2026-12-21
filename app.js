@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-// Batalha por Aethra v2.0.0 — integração da campanha, salvamento e continuidade.
+// Batalha por Aethra v2.1.0 — classes simplificadas, sala de espera, avisos, imagens e configurações.
 import { ATTRIBUTE_DEFS, ATTRIBUTE_KEYS, ATTRIBUTE_BUDGET, ATTRIBUTE_MIN, ATTRIBUTE_MAX, CLASS_OPTIONS, ANCESTRIES, SKILLS, PROFICIENCY_BONUS, modifier, formatModifier, validateAttributes, deriveStats, rollD20 } from './assets/js/character-rules.js';
 import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus, questProgressPercent, questStatusLabel, levelMilestoneStatus } from './assets/js/adventure-rules.js';
 import { availableStoryOptions } from './assets/js/narrative-rules.js';
@@ -48,16 +48,22 @@ const state = {
   sessionStatus: null,
   sessionError: null,
   campaignOverview: null,
-  backupList: []
+  backupList: [],
+  lobbyStatus: null,
+  targetedPrompts: [],
+  classArt: {},
+  classArtOwner: null,
+  lastStoryPopupKey: null,
+  promptError: null
 };
 
 async function loadExplorationAssets() {
   const [mapsResponse, npcsResponse, combatResponse, dialoguesResponse, economyResponse] = await Promise.all([
-    fetch('./assets/exploration/maps.json?v=2.0.0'),
-    fetch('./assets/npcs/catalogo-publico.json?v=2.0.0'),
-    fetch('./assets/combat/catalog-v15.json?v=2.0.0'),
-    fetch('./assets/npcs/dialogos-v16.json?v=2.0.0'),
-    fetch('./assets/economy/shops-v17.json?v=2.0.0')
+    fetch('./assets/exploration/maps.json?v=2.1.0'),
+    fetch('./assets/npcs/catalogo-publico.json?v=2.1.0'),
+    fetch('./assets/combat/catalog-v15.json?v=2.1.0'),
+    fetch('./assets/npcs/dialogos-v16.json?v=2.1.0'),
+    fetch('./assets/economy/shops-v17.json?v=2.1.0')
   ]);
   if (!mapsResponse.ok || !npcsResponse.ok || !combatResponse.ok || !dialoguesResponse.ok || !economyResponse.ok) throw new Error('Não foi possível carregar os catálogos de exploração, NPCs, combate e comércio.');
   const [mapsData, npcsData, combatData, dialoguesData, economyData] = await Promise.all([mapsResponse.json(), npcsResponse.json(), combatResponse.json(), dialoguesResponse.json(), economyResponse.json()]);
@@ -173,19 +179,41 @@ function authModal(mode = 'login') {
 }
 function settingsModal() {
   const saved = getSavedConfig();
+  const theme = localStorage.getItem('bpa.dice.theme.v1') || 'ixalan';
+  const themeOptions = [['ixalan','Ixalan bronze'],['aethra','Ouro de Aethra'],['obsidian','Obsidiana'],['glacial','Prata glacial'],['runes','Runas de Aethra'],['elvish','Numerais Élficos']];
+  const artRows = CLASS_OPTIONS.map(item => {
+    const profile = classArtUrl(item.id, 'profile');
+    const miniature = classArtUrl(item.id, 'miniature');
+    return `<article class="class-art-row"><div class="class-art-ident"><img src="${esc(profile)}" alt="Perfil ${esc(item.name)}"><div><strong>${esc(item.name)}</strong><small>${esc(item.role)}</small></div></div><div class="class-art-fields"><label>Imagem de perfil<input type="file" accept="image/png,image/jpeg,image/webp" data-class-art-upload data-class-key="${item.id}" data-art-type="profile"></label><label>Miniatura de corpo inteiro<input type="file" accept="image/png,image/jpeg,image/webp" data-class-art-upload data-class-key="${item.id}" data-art-type="miniature"></label></div><div class="class-art-preview"><img src="${esc(miniature)}" alt="Miniatura ${esc(item.name)}"><small>Prévia da peça no tabuleiro</small></div></article>`;
+  }).join('');
   openModal(`
-    <div class="modal-kicker">Conexão da plataforma</div>
-    <h2>Configurações do Supabase</h2>
-    <p class="modal-description">A plataforma publicada no GitHub Pages precisa da URL do seu projeto Supabase e de uma chave pública <strong>publishable/anon</strong>. O arquivo <code>config.js</code> também pode ser preenchido antes da publicação.</p>
-    <form id="settings-form" data-form="settings" class="form-stack">
-      <div class="field"><label for="supabase-url">URL DO PROJETO</label><input id="supabase-url" name="url" type="url" required placeholder="https://seu-projeto.supabase.co" value="${esc(saved.url || SUPABASE_URL || '')}"></div>
-      <div class="field"><label for="supabase-key">CHAVE PÚBLICA (PUBLISHABLE / ANON)</label><textarea id="supabase-key" name="key" required rows="3" placeholder="sb_publishable_... ou chave anon antiga">${esc(saved.key || SUPABASE_ANON_KEY || '')}</textarea></div>
-      <div class="notice">Nunca informe a chave <strong>service_role</strong> nem uma chave <strong>secret</strong>. A chave pública só é segura com as políticas RLS do SQL deste pacote habilitadas.</div>
-      <div id="settings-feedback"></div>
-      <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Salvar conexão</button></div>
-    </form>
-  `);
+    <div class="modal-kicker">Configurações pessoais e da campanha</div>
+    <h2>Configurações</h2>
+    <div class="settings-section"><div class="settings-section-heading"><h3>1. Conexão</h3><small>Conecte ou teste o Supabase deste navegador.</small></div>
+      <form id="settings-form" data-form="settings" class="form-stack">
+        <div class="field"><label for="supabase-url">URL DO PROJETO</label><input id="supabase-url" name="url" type="url" required placeholder="https://seu-projeto.supabase.co" value="${esc(saved.url || SUPABASE_URL || '')}"></div>
+        <div class="field"><label for="supabase-key">CHAVE PÚBLICA (PUBLISHABLE / ANON)</label><textarea id="supabase-key" name="key" required rows="2" placeholder="sb_publishable_... ou chave anon antiga">${esc(saved.key || SUPABASE_ANON_KEY || '')}</textarea></div>
+        <div class="notice">Nunca use a chave <strong>service_role</strong> ou uma chave <strong>secret</strong> no site.</div>
+        <div id="settings-feedback"></div>
+        <div class="settings-inline-actions"><button class="button button-outline button-small" type="button" data-action="check-connection">Testar conexão</button><button class="button button-primary button-small" type="submit">Salvar / reconectar</button></div>
+      </form>
+    </div>
+    <div class="settings-section"><div class="settings-section-heading"><h3>2. Aparência dos dados</h3><small>O tema escolhido é particular desta conta neste dispositivo.</small></div>
+      <div class="field"><label for="settings-dice-theme">TEMA DOS DADOS</label><select id="settings-dice-theme">${themeOptions.map(([id,label]) => `<option value="${id}" ${theme === id ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+    </div>
+    <div class="settings-section"><div class="settings-section-heading"><h3>3. Imagens das classes</h3><small>Envie um retrato e uma miniatura para cada classe. A coleção do anfitrião é compartilhada com a companhia.</small></div>
+      <div class="notice">Formatos PNG, JPG ou WebP · até 4 MB por imagem. O retrato aparece nas fichas; a miniatura de corpo inteiro aparece no combate e no tabuleiro. A arte da sua conta funciona como alternativa; a arte do anfitrião é compartilhada com a companhia.</div><p class="field-hint"><a href="./docs/prompts/Batalha-por-Aethra-Prompts-IA-Perfis-das-Classes-v2.1.0.pdf" target="_blank" rel="noopener">PDF: prompts para retratos</a> · <a href="./docs/prompts/Batalha-por-Aethra-Prompts-IA-Miniaturas-3D-das-Classes-v2.1.0.pdf" target="_blank" rel="noopener">PDF: prompts para miniaturas de corpo inteiro</a></p>
+      <div class="class-art-manager">${artRows}</div>
+    </div>
+    <div class="settings-section settings-danger-section"><div class="settings-section-heading"><h3>4. Excluir conta</h3><small>Remove sua conta e os dados vinculados.</small></div>
+      <p class="modal-description">A exclusão remove seus personagens, sua participação nas campanhas e as campanhas que você criou. Esta ação não pode ser desfeita.</p>
+      <button class="button button-danger" type="button" data-action="delete-account">Excluir minha conta</button>
+      <small class="field-hint">Requer a função segura <code>delete-account</code> publicada em Supabase → Edge Functions. O pacote inclui seu código e o passo a passo.</small>
+    </div>
+    <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Fechar</button></div>
+  `, true);
 }
+
 function createCharacterModal(characterId = null) {
   const existing = characterId ? state.characters.find(item => item.id === characterId) : null;
   const selectedClass = CLASS_OPTIONS.find(item => item.id === (existing?.class_key || 'guardiao')) || CLASS_OPTIONS[0];
@@ -200,7 +228,7 @@ function createCharacterModal(characterId = null) {
   openModal(`
     <div class="modal-kicker">Registro de aventureiro · ${existing ? 'Editar ficha' : 'Nova ficha'}</div>
     <h2>${existing ? 'Reescrever sua lenda' : 'Criar personagem'}</h2>
-    <p class="modal-description">Defina a identidade do aventureiro, escolha uma classe e distribua 12 pontos entre os seis atributos. A classe só pode ser alterada no nível 1, antes de ganhar XP e de entrar em uma campanha.</p>
+    <p class="modal-description">Nunca jogou RPG? Sem problema. Escolha uma classe e a plataforma já prepara uma distribuição de atributos recomendada. Você pode manter essa sugestão e criar a ficha; ajustar os atributos é opcional. A classe só pode ser alterada no nível 1, antes de ganhar XP e de entrar em uma campanha.</p>
     <form id="character-form" data-form="character" class="form-stack character-builder">
       <input type="hidden" name="character_id" value="${esc(existing?.id || '')}">
       <input type="hidden" name="class_key" id="character-class-key" value="${esc(selectedClass.id)}">
@@ -208,9 +236,9 @@ function createCharacterModal(characterId = null) {
         <div class="field"><label for="character-name">NOME DO PERSONAGEM</label><input id="character-name" name="name" required maxlength="32" value="${esc(existing?.name || '')}" placeholder="Nome do aventureiro"></div>
         <div class="field"><label for="character-ancestry">ANCESTRALIDADE</label><select id="character-ancestry" name="ancestry_key">${ANCESTRIES.map(item => `<option value="${item.id}" ${item.id === (existing?.ancestry_key || 'humano') ? 'selected' : ''}>${item.name}</option>`).join('')}</select></div>
       </div>
-      <div class="field"><label>ESCOLHA SUA CLASSE</label><div class="class-choice class-choice-six" id="character-class-options">${CLASS_OPTIONS.map(item => `<button type="button" class="class-option ${item.id === selectedClass.id ? 'selected' : ''}" data-character-class="${item.id}" aria-pressed="${item.id === selectedClass.id}"><img src="./assets/portraits/${item.portrait}" alt=""><span><strong>${item.name}</strong><small>${item.role}</small></span></button>`).join('')}</div></div>
+      <div class="field"><label>ESCOLHA SUA CLASSE</label><div class="class-choice class-choice-eight" id="character-class-options">${CLASS_OPTIONS.map(item => `<button type="button" class="class-option ${item.id === selectedClass.id ? 'selected' : ''}" data-character-class="${item.id}" aria-pressed="${item.id === selectedClass.id}"><img src="${portraitFor(item.id)}" alt="Retrato de ${item.name}"><span><strong>${item.name}</strong><small>${item.role}</small></span></button>`).join('')}</div></div>
       <div class="class-feature-preview" id="class-feature-preview"></div>
-      <div class="builder-section-heading"><div><strong>Distribuição de atributos</strong><small>Base 8 · limite 15 · orçamento total 60</small></div><span class="points-counter" id="attribute-points-counter">12 pontos livres</span></div>
+      <div class="builder-section-heading"><div><strong>Personalizar atributos (opcional)</strong><small>A sugestão da classe já está preenchida. Ajuste somente se desejar.</small></div><span class="points-counter" id="attribute-points-counter">12 pontos distribuídos</span></div>
       <div class="attribute-builder-grid" id="attribute-builder-grid"></div>
       <div class="attribute-budget-track"><span id="attribute-budget-fill"></span></div>
       <div class="derived-preview-grid" id="derived-preview-grid"></div>
@@ -358,7 +386,7 @@ async function characterAdventureModal(characterId, tab = 'abilities') {
       const type = ({ passive:'Passiva', active:'Ativa', spell:'Magia', support:'Suporte' })[item.ability_type] || item.ability_type;
       return `<article class="ability-card ${unlocked ? 'unlocked' : ''}"><div class="ability-card-top"><span class="tag">${type}</span><span class="ability-level">Nível ${item.level_required}</span></div><h3>${esc(item.name)}</h3><p>${esc(item.description)}</p><div class="ability-meta"><span>${item.point_cost ? `${item.point_cost} ponto(s)` : 'Habilidade inicial'}</span><span>${item.resource_cost} ${esc(character.derived_stats?.resource_name || 'recurso')}</span><span>${esc(item.cooldown)}</span></div>${unlocked ? '<span class="ability-unlocked">✓ Desbloqueada</span>' : available ? `<button class="button button-primary button-small" type="button" data-action="unlock-ability" data-id="${characterId}" data-ability="${item.ability_key}">Desbloquear</button>` : `<small class="ability-locked">${Number(character.level)<item.level_required ? `Requer nível ${item.level_required}` : `Requer ${item.point_cost} ponto(s) de talento`}</small>`}</article>`;
     }).join('');
-    body = `<div class="progression-banner"><div><span class="eyebrow">Progressão da classe</span><h3>${esc(className(character.class_key))} · Nível ${xp.level}</h3><p>${formatXp(data.progress.xp_total)} XP acumulados · ${data.progress.talent_points} ponto(s) disponíveis</p></div><strong>${xp.level}/50</strong><div class="xp-track"><span style="width:${xp.progress}%"></span></div><small>${xp.level >= 50 ? 'Você alcançou o nível máximo.' : `${formatXp(xp.xpToNext)} XP para o nível ${xp.level+1}.`}</small></div><div class="adventure-section-title"><div><h3>Marcos de nível</h3><p>Ao alcançar os níveis especiais, resgate uma recompensa adicional uma única vez.</p></div></div><div class="level-milestone-list">${milestoneCards || '<p class="muted-copy">Execute a migração v2.0.0 para liberar os marcos de nível.</p>'}</div><div class="adventure-section-title"><div><h3>Árvore de habilidades</h3><p>Escolha como desenvolver seu estilo de aventura. Habilidades ativas desbloqueadas podem ser usadas nos encontros de combate, respeitando custo de recurso e limite por encontro.</p></div></div><div class="ability-grid">${cards}</div>`;
+    body = `<div class="progression-banner"><div><span class="eyebrow">Progressão da classe</span><h3>${esc(className(character.class_key))} · Nível ${xp.level}</h3><p>${formatXp(data.progress.xp_total)} XP acumulados · ${data.progress.talent_points} ponto(s) disponíveis</p></div><strong>${xp.level}/50</strong><div class="xp-track"><span style="width:${xp.progress}%"></span></div><small>${xp.level >= 50 ? 'Você alcançou o nível máximo.' : `${formatXp(xp.xpToNext)} XP para o nível ${xp.level+1}.`}</small></div><div class="adventure-section-title"><div><h3>Marcos de nível</h3><p>Ao alcançar os níveis especiais, resgate uma recompensa adicional uma única vez.</p></div></div><div class="level-milestone-list">${milestoneCards || '<p class="muted-copy">Execute a migração v2.1.0 para liberar os marcos de nível.</p>'}</div><div class="adventure-section-title"><div><h3>Árvore de habilidades</h3><p>Escolha como desenvolver seu estilo de aventura. Habilidades ativas desbloqueadas podem ser usadas nos encontros de combate, respeitando custo de recurso e limite por encontro.</p></div></div><div class="ability-grid">${cards}</div>`;
   } else {
     const itemMap = new Map(data.itemCatalog.map(item => [item.item_key,item]));
     const rows = data.inventory.map(inv => ({ ...inv, item: itemMap.get(inv.item_key) })).filter(row => row.item);
@@ -547,46 +575,83 @@ async function rollCheckModal(characterId, attributeKey = 'forca') {
   `);
 }
 
+const CLASS_ART_DEFAULTS = Object.fromEntries(CLASS_OPTIONS.map(item => [item.id, {
+  profile: `./assets/miniatures/classes/${item.portrait}`,
+  miniature: `./assets/miniatures/classes/${item.miniature || item.portrait}`
+}]));
 function className(key) { return CLASS_OPTIONS.find(item => item.id === key)?.name || 'Aventureiro'; }
-function portraitFor(key) { return `./assets/portraits/${CLASS_OPTIONS.find(item => item.id === key)?.portrait || 'hero-navigator.webp'}`; }
+function classArtUrl(key, kind = 'profile') {
+  const record = state.classArt?.[key];
+  return (kind === 'miniature' ? record?.miniature_url : record?.profile_url) || CLASS_ART_DEFAULTS[key]?.[kind] || './assets/miniatures/classes/warrior.png';
+}
+function portraitFor(key) { return classArtUrl(key, 'profile'); }
+function miniatureFor(key) { return classArtUrl(key, 'miniature'); }
+async function loadClassArt(ownerId) {
+  state.classArt = {};
+  state.classArtOwner = ownerId || null;
+  if (!state.client || !ownerId) return;
+  const owners = [...new Set([state.user?.id, ownerId].filter(Boolean))];
+  for (const currentOwner of owners) {
+    const { data, error } = await state.client.from('bpa_class_art_v21')
+      .select('class_key,profile_path,miniature_path').eq('owner_id', currentOwner);
+    if (error) { console.warn('Imagens das classes indisponíveis:', error); continue; }
+    for (const row of data || []) {
+      const urls = { ...(state.classArt[row.class_key] || {}) };
+      if (row.profile_path) urls.profile_url = state.client.storage.from('bpa-class-art-v21').getPublicUrl(row.profile_path).data.publicUrl;
+      if (row.miniature_path) urls.miniature_url = state.client.storage.from('bpa-class-art-v21').getPublicUrl(row.miniature_path).data.publicUrl;
+      state.classArt[row.class_key] = urls;
+    }
+  }
+}
+async function uploadClassArt(classKey, artType, file) {
+  if (!state.user || !state.client) throw new Error('Entre na plataforma para enviar imagens.');
+  if (!CLASS_OPTIONS.some(item => item.id === classKey)) throw new Error('Classe inválida.');
+  if (!['profile', 'miniature'].includes(artType)) throw new Error('Tipo de imagem inválido.');
+  if (!file || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('Use uma imagem PNG, JPG ou WebP.');
+  if (file.size > 4 * 1024 * 1024) throw new Error('A imagem deve ter no máximo 4 MB.');
+  const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+  const path = `${state.user.id}/${classKey}/${artType}.${ext}`;
+  const upload = await state.client.storage.from('bpa-class-art-v21').upload(path, file, { upsert: true, contentType: file.type, cacheControl: '3600' });
+  if (upload.error) throw upload.error;
+  const current = await state.client.from('bpa_class_art_v21').select('profile_path,miniature_path').eq('owner_id', state.user.id).eq('class_key', classKey).maybeSingle();
+  if (current.error) throw current.error;
+  const record = { owner_id: state.user.id, class_key: classKey, profile_path: current.data?.profile_path || null, miniature_path: current.data?.miniature_path || null };
+  record[artType === 'profile' ? 'profile_path' : 'miniature_path'] = path;
+  const saved = await state.client.from('bpa_class_art_v21').upsert(record, { onConflict: 'owner_id,class_key' });
+  if (saved.error) throw saved.error;
+  await loadClassArt(state.activeCampaign?.created_by || state.user.id);
+  showToast(`${artType === 'profile' ? 'Imagem de perfil' : 'Miniatura'} de ${className(classKey)} atualizada.`);
+  settingsModal();
+}
 function getDisplayName() {
   return state.user?.user_metadata?.display_name || state.user?.email?.split('@')[0] || 'Aventureiro';
 }
 
 function createCampaignModal() {
-  if (!state.characters.length) {
-    showToast('Crie um personagem antes de iniciar uma campanha.');
-    createCharacterModal();
-    return;
-  }
   openModal(`
     <div class="modal-kicker">Formar uma companhia</div>
     <h2>Criar campanha</h2>
-    <p class="modal-description">Você será o anfitrião e a autoridade da sessão. Os outros aventureiros poderão entrar usando o código de convite.</p>
+    <p class="modal-description">Você será o anfitrião e a autoridade da sessão. Todos poderão criar ou vincular suas fichas na sala de espera antes do início.</p>
     <form id="campaign-form" data-form="create-campaign" class="form-stack">
       <div class="field"><label for="campaign-title">NOME DA CAMPANHA</label><input id="campaign-title" name="title" maxlength="48" required placeholder="Ex.: Ecos da Coroa Partida"></div>
-      <div class="field"><label for="host-character">SEU PERSONAGEM</label><select id="host-character" name="character_id" required>${state.characters.map(c => `<option value="${c.id}">${esc(c.name)} · ${esc(className(c.class_key))} · Nv. ${c.level}</option>`).join('')}</select></div>
-      <div class="notice">A campanha será salva na nuvem. O computador do anfitrião será a autoridade da sessão; nesta primeira versão, a sincronização da sala usa Supabase Realtime.</div>
+      <div class="field"><label for="host-character">SEU PERSONAGEM (OPCIONAL)</label><select id="host-character" name="character_id"><option value="">Criar ficha na sala de espera</option>${state.characters.map(c => `<option value="${c.id}">${esc(c.name)} · ${esc(className(c.class_key))} · Nv. ${c.level}</option>`).join('')}</select></div>
+      <div class="notice">A campanha ficará na sala de espera. Você e os demais jogadores poderão criar fichas e marcar Pronto antes do início.</div>
       <div id="campaign-feedback"></div>
       <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Criar campanha</button></div>
     </form>
   `);
 }
 function joinCampaignModal() {
-  if (!state.characters.length) {
-    showToast('Crie um personagem antes de entrar em uma campanha.');
-    createCharacterModal();
-    return;
-  }
   openModal(`
     <div class="modal-kicker">Reunir-se à companhia</div>
     <h2>Entrar em uma campanha</h2>
-    <p class="modal-description">Digite o código compartilhado pelo anfitrião e escolha qual personagem participará da aventura.</p>
+    <p class="modal-description">Digite o código compartilhado pelo anfitrião. Você pode entrar primeiro na sala de espera e criar sua ficha lá.</p>
     <form id="join-form" data-form="join-campaign" class="form-stack">
       <div class="field"><label for="invite-code">CÓDIGO DE CONVITE</label><input id="invite-code" name="code" required maxlength="20" placeholder="BPA-XXXXXXXX" autocapitalize="characters"></div>
-      <div class="field"><label for="join-character">SEU PERSONAGEM</label><select id="join-character" name="character_id" required>${state.characters.map(c => `<option value="${c.id}">${esc(c.name)} · ${esc(className(c.class_key))} · Nv. ${c.level}</option>`).join('')}</select></div>
+      <div class="field"><label for="join-character">PERSONAGEM (OPCIONAL)</label><select id="join-character" name="character_id"><option value="">Entrar sem personagem e criar na sala</option>${state.characters.map(c => `<option value="${c.id}">${esc(c.name)} · ${esc(className(c.class_key))} · Nv. ${c.level}</option>`).join('')}</select></div>
+      <div class="notice">Para começar a campanha, todos precisam ter uma ficha vinculada e marcar Pronto na sala de espera.</div>
       <div id="join-feedback"></div>
-      <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Entrar na companhia</button></div>
+      <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Entrar na sala de espera</button></div>
     </form>
   `);
 }
@@ -609,8 +674,8 @@ function renderLanding() {
       <article class="feature-card"><div class="feature-icon">✧</div><h3>Mestre Virtual</h3><p>A plataforma apresenta cenas, NPCs, desafios e acontecimentos conforme o estado da campanha.</p></article>
       <article class="feature-card"><div class="feature-icon">⚔</div><h3>Combates táticos</h3><p>Encontros com turnos, dados, miniaturas e comportamentos próprios para cada criatura.</p></article>
     </section>
-    <div class="section-heading"><div><h2>O primeiro passo da jornada</h2><p>Crie sua conta para registrar personagens e campanhas.</p></div><span class="tag">Versão 1.5 · Mestre Virtual e Combate</span></div>
-    <div class="notice">Crie personagens, evolua habilidades e equipamentos e conduza uma campanha cooperativa com Mestre Virtual, exploração ilustrada, investigação D20, NPCs e encontros por turnos contra monstros e chefes com inteligência de combate. O tabuleiro tático com movimentação por células será desenvolvido em uma etapa futura.</div>
+    <div class="section-heading"><div><h2>O primeiro passo da jornada</h2><p>Crie sua conta, reúna a companhia e deixe o Mestre Virtual conduzir a aventura.</p></div><span class="tag">Versão 2.1.0 · Mestre Virtual</span></div>
+    <div class="notice">Para começar, basta criar uma campanha e compartilhar o código. Cada jogador cria uma ficha simples na sala de espera, escolhe uma classe e marca Pronto. Quando todos estiverem preparados, o anfitrião inicia a aventura. O Mestre Virtual apresenta a história, organiza decisões, desafios, exploração, NPCs e combates.</div>
   `;
 }
 function renderDashboard() {
@@ -641,11 +706,11 @@ function renderDashboard() {
         ${state.characters.length ? `<div class="card-list">${state.characters.map(c => `<article class="list-card character-list-card"><img src="${portraitFor(c.class_key)}" alt="Retrato de ${esc(c.name)}"><div class="list-card-main"><strong>${esc(c.name)}</strong><span>${esc(className(c.class_key))} · Nível ${c.level}</span></div><span class="tag">Nv. ${c.level}</span><div class="list-card-actions"><button class="button button-outline button-small" data-action="character-sheet" data-id="${c.id}">Ficha</button><button class="button button-quiet button-small" data-action="edit-character" data-id="${c.id}">Editar</button></div></article>`).join('')}</div>` : `<div class="empty-state"><div class="empty-icon">♙</div><h3>Sua história começa aqui</h3><p>Crie o primeiro personagem para poder iniciar ou entrar em uma campanha.</p><button class="button button-primary button-small" data-action="create-character">Criar personagem</button></div>`}
       </section>
     </div>
-    <div class="section-heading"><div><h2>Uma plataforma em construção</h2><p>Os próximos módulos serão conectados à mesma estrutura de campanha.</p></div></div>
+    <div class="section-heading"><div><h2>Recursos da sua aventura</h2><p>Todos os módulos compartilham o progresso da mesma campanha.</p></div></div>
     <section class="feature-grid">
-      <article class="feature-card"><div class="feature-icon">⌖</div><h3>Exploração</h3><p>Locais, investigações, diálogos e objetos interativos.</p></article>
-      <article class="feature-card"><div class="feature-icon">⚔</div><h3>Tabuleiro tático</h3><p>Janela de combate ampla, ocupando quase toda a tela útil, quando a batalha começar.</p></article>
-      <article class="feature-card"><div class="feature-icon">⚒</div><h3>Comércio e forja</h3><p>Mercadores, equipamentos, melhorias e economia dos aventureiros.</p></article>
+      <article class="feature-card"><div class="feature-icon">⌖</div><h3>Exploração e missões</h3><p>Descubra lugares, converse com NPCs, investigue pistas e conclua objetivos.</p></article>
+      <article class="feature-card"><div class="feature-icon">⚔</div><h3>Combates por turnos</h3><p>Use habilidades, dados e miniaturas para enfrentar monstros e chefes.</p></article>
+      <article class="feature-card"><div class="feature-icon">⚒</div><h3>Lojas, forja e evolução</h3><p>Encontre equipamentos, fabrique itens, ganhe experiência e suba de nível.</p></article>
     </section>
     <p style="margin-top:20px"><a class="dice-lab-link" href="./dados.html">Abrir laboratório de dados 3D</a></p>
   `;
@@ -847,10 +912,12 @@ function renderCombatPanel() {
     const phase = Number(enemy.phase || 1);
     const bossBadge = enemy.is_boss ? `<span class="tag tag-boss">Chefe · Fase ${phase}</span>` : `<span class="tag">Nível de ameaça ${Number(enemy.tier || 1)}</span>`;
     const ability = enemy.is_boss && enemy.special_name ? `<small class="combat-special">Especial: ${esc(enemy.special_name)}</small>` : '';
-    const actions = ownTurn && Number(enemy.hp_current) > 0 ? `<div class="combat-target-actions"><button class="button button-primary button-small" data-action="combat-action" data-combat-action="attack" data-target-id="${esc(enemy.id)}">Atacar</button>${(ownParticipant?.abilities || []).filter(item => Number(item.effect?.damage || 0)>0 && !(ownParticipant.used_abilities || []).includes(item.ability_key)).map(item => `<button class="button button-outline button-small" data-action="combat-action" data-combat-action="ability" data-target-id="${esc(enemy.id)}" data-ability-key="${esc(item.ability_key)}" title="${esc(item.description)} · Custa ${Number(item.resource_cost || 0)} recurso(s)">${esc(item.name)}</button>`).join('')}</div>` : '';
+    const currentTurnCount = Number(ownParticipant?.turn_count || 0);
+    const abilityReady = item => Number((ownParticipant?.ability_cooldowns || {})[item.ability_key] || 0) <= currentTurnCount;
+    const actions = ownTurn && Number(enemy.hp_current) > 0 ? `<div class="combat-target-actions"><button class="button button-primary button-small" data-action="combat-action" data-combat-action="attack" data-target-id="${esc(enemy.id)}">Atacar</button>${(ownParticipant?.abilities || []).filter(item => Number(item.effect?.damage || 0)>0 && item.ability_type !== 'passive' && abilityReady(item)).map(item => `<button class="button button-outline button-small" data-action="combat-action" data-combat-action="ability" data-target-id="${esc(enemy.id)}" data-ability-key="${esc(item.ability_key)}" title="${esc(item.description)} · Custa ${Number(item.resource_cost || 0)} recurso(s)">${esc(item.name)}</button>`).join('')}</div>` : '';
     return `<article class="combatant-card ${enemy.is_boss ? 'combatant-boss' : ''} ${Number(enemy.hp_current)<=0 ? 'combatant-defeated' : ''}"><div class="combatant-image-wrap"><img src="${esc(enemy.miniature || './assets/miniatures/monsters/monster-goblin.png')}" alt="${esc(enemy.name)}" loading="lazy"></div><div class="combatant-details"><div class="combatant-title"><strong>${esc(enemy.name)}</strong>${bossBadge}</div><div class="combat-health-line"><span>PV ${Math.max(0,Number(enemy.hp_current)||0)} / ${Number(enemy.hp_max)||1}</span><span>CA ${Number(enemy.armor_class)||10}</span></div><div class="combat-health-track"><i style="width:${health}%"></i></div>${ability}${Number(enemy.hp_current)<=0 ? '<small class="combat-defeated-label">Derrotado</small>' : actions}</div></article>`;
   }).join('');
-  const ownAbilities = ownTurn ? (ownParticipant?.abilities || []).filter(item => !(ownParticipant.used_abilities || []).includes(item.ability_key)) : [];
+  const ownAbilities = ownTurn ? (ownParticipant?.abilities || []).filter(item => item.ability_type !== 'passive' && Number((ownParticipant?.ability_cooldowns || {})[item.ability_key] || 0) <= Number(ownParticipant?.turn_count || 0)) : [];
   const supportAbilities = ownAbilities.filter(item => {
     const effect = item.effect || {};
     return Number(effect.heal || effect.healing || effect.shield || effect.damage_reduction || effect.attack_bonus || 0) > 0
@@ -865,14 +932,18 @@ function renderCombatPanel() {
       ? `<button class="button button-quiet button-small" data-action="combat-action" data-combat-action="potion" data-target-id="${esc(player.character_id)}">Usar poção neste aliado</button>` : '';
     const allyAbilities = ownTurn && !isOwn ? supportAbilities.filter(item => {
       const effect = item.effect || {};
-      return Number(effect.heal || effect.healing || 0) > 0 || Number(effect.shield || effect.damage_reduction || 0) > 0 || effect.guard_ally === true;
+      if (effect.self_only === true) return false;
+      const healing = Number(effect.heal || effect.healing || 0) > 0;
+      const healingTargetValid = healing && (effect.revive === true ? Number(player.hp_current) <= 0 : Number(player.hp_current) > 0);
+      const protection = Number(effect.shield || effect.damage_reduction || 0) > 0 || effect.guard_ally === true;
+      return healingTargetValid || (protection && Number(player.hp_current) > 0);
     }).map(item => `<button class="button button-outline button-small" data-action="combat-action" data-combat-action="ability" data-ability-key="${esc(item.ability_key)}" data-target-id="${esc(player.character_id)}">${esc(item.name)}</button>`).join('') : '';
-    return `<article class="combat-party-card ${current ? 'is-current-turn' : ''} ${Number(player.hp_current)<=0 ? 'combatant-defeated' : ''}"><div class="combat-party-heading"><strong>${esc(player.name)}</strong><span>${esc(className(player.class_key))} · Nv. ${Number(player.level)||1}</span></div><div class="combat-health-line"><span>PV ${Math.max(0,Number(player.hp_current)||0)} / ${Number(player.hp_max)||1}</span><span>CA ${Number(player.armor_class)||10}</span></div><div class="combat-health-track"><i style="width:${health}%"></i></div><div class="combat-resource-line"><span>Recurso ${Number(player.resource_current)||0}/${Number(player.resource_max)||0}</span><div class="combat-resource-track"><i style="width:${resourcePct}%"></i></div></div>${Number(player.hp_current)<=0 ? `<small class="combat-defeated-label">Caído</small>${potionAction}${allyAbilities ? `<div class="combat-target-actions">${allyAbilities}</div>` : ''}` : `${potionAction}${allyAbilities ? `<div class="combat-target-actions">${allyAbilities}</div>` : ''}`}</article>`;
+    return `<article class="combat-party-card ${current ? 'is-current-turn' : ''} ${Number(player.hp_current)<=0 ? 'combatant-defeated' : ''}"><div class="combat-party-heading"><img class="combat-player-miniature" src="${esc(miniatureFor(player.class_key))}" alt=""><strong>${esc(player.name)}</strong><span>${esc(className(player.class_key))} · Nv. ${Number(player.level)||1}</span></div><div class="combat-health-line"><span>PV ${Math.max(0,Number(player.hp_current)||0)} / ${Number(player.hp_max)||1}</span><span>CA ${Number(player.armor_class)||10}</span></div><div class="combat-health-track"><i style="width:${health}%"></i></div><div class="combat-resource-line"><span>Recurso ${Number(player.resource_current)||0}/${Number(player.resource_max)||0}</span><div class="combat-resource-track"><i style="width:${resourcePct}%"></i></div></div>${Number(player.hp_current)<=0 ? `<small class="combat-defeated-label">Caído</small>${potionAction}${allyAbilities ? `<div class="combat-target-actions">${allyAbilities}</div>` : ''}` : `${potionAction}${allyAbilities ? `<div class="combat-target-actions">${allyAbilities}</div>` : ''}`}</article>`;
   }).join('');
-  const abilityActions = supportAbilities.map(item => `<button class="button button-outline button-small" data-action="combat-action" data-combat-action="ability" data-ability-key="${esc(item.ability_key)}" data-target-id="${esc(ownParticipant.character_id)}" title="${esc(item.description)} · Custa ${Number(item.resource_cost || 0)} recurso(s)">${esc(item.name)}</button>`).join('');
+  const abilityActions = supportAbilities.filter(item => item.effect?.revive !== true).map(item => `<button class="button button-outline button-small" data-action="combat-action" data-combat-action="ability" data-ability-key="${esc(item.ability_key)}" data-target-id="${esc(ownParticipant.character_id)}" title="${esc(item.description)} · Custa ${Number(item.resource_cost || 0)} recurso(s)">${esc(item.name)}</button>`).join('');
   const ownPotionAction = ownTurn && ownParticipant && Number(ownParticipant.hp_current) < Number(ownParticipant.hp_max)
     ? `<button class="button button-quiet button-small" data-action="combat-action" data-combat-action="potion" data-target-id="${esc(ownParticipant.character_id)}">Usar poção em si</button>` : '';
-  const ownActionBar = ownTurn ? `<div class="combat-action-bar"><div><span class="eyebrow">Seu turno</span><strong>Escolha uma ação para ${esc(ownParticipant?.name || 'seu personagem')}.</strong><small>Habilidades e poções podem consumir recursos ou itens. Cada habilidade ativa só pode ser usada uma vez por encontro.</small></div><div class="combat-action-buttons">${abilityActions}${ownPotionAction}<button class="button button-outline button-small" data-action="combat-action" data-combat-action="defend">Defender</button><button class="button button-quiet button-small" data-action="combat-action" data-combat-action="pass">Encerrar turno</button></div></div>` : combatActive ? `<div class="notice">${actor?.kind === 'monster' ? 'A inteligência de combate está agindo…' : `Turno de ${esc(participants.find(item => item.character_id === actor?.actor_id)?.name || 'outro aventureiro')}. Aguarde.`}</div>` : '';
+  const ownActionBar = ownTurn ? `<div class="combat-action-bar"><div><span class="eyebrow">Seu turno</span><strong>Escolha uma ação para ${esc(ownParticipant?.name || 'seu personagem')}.</strong><small>Habilidades e poções podem consumir recursos ou itens. Cada habilidade ativa retorna após cinco turnos do próprio personagem.</small></div><div class="combat-action-buttons">${abilityActions}${ownPotionAction}<button class="button button-outline button-small" data-action="combat-action" data-combat-action="defend">Defender</button><button class="button button-quiet button-small" data-action="combat-action" data-combat-action="pass">Encerrar turno</button></div></div>` : combatActive ? `<div class="notice">${actor?.kind === 'monster' ? 'A inteligência de combate está agindo…' : `Turno de ${esc(participants.find(item => item.character_id === actor?.actor_id)?.name || 'outro aventureiro')}. Aguarde.`}</div>` : '';
   const log = summarizeCombatLog(combat.log || [], 8).map(item => `<li class="combat-log-${esc(item.type || 'event')}"><span>${esc(item.message || 'Acontecimento')}</span><small>Rodada ${Number(item.round)||1}</small></li>`).join('');
   const statusMessage = result.status === 'won' ? `<div class="combat-result combat-result-win"><strong>Vitória da companhia!</strong><span>${combat.reward_claimed ? 'As recompensas já foram distribuídas.' : `Recompensa: ${Number(combat.xp_reward)||0} XP e ${Number(combat.gold_reward)||0} moedas por personagem.`}</span>${isHost && !combat.reward_claimed ? '<button class="button button-primary" data-action="claim-combat-rewards">Concluir encontro e distribuir recompensas</button>' : ''}${isHost && combat.reward_claimed && campaign.status === 'active' ? '<button class="button button-outline" data-action="open-combat-encounters">Preparar próximo encontro</button>' : ''}</div>` : result.status === 'lost' ? `<div class="combat-result combat-result-loss"><strong>A companhia foi derrotada.</strong><span>O estado do encontro e os pontos de vida restantes foram salvos. Recupere os aventureiros antes de iniciar outro encontro.</span>${isHost && campaign.status === 'active' ? '<button class="button button-outline" data-action="open-combat-encounters">Preparar outro encontro</button>' : ''}</div>` : '';
   return `<section class="panel combat-panel combat-active-panel"><div class="combat-panel-heading"><div><div class="eyebrow">Etapa 1.5 · ${esc(combat.encounter_title || 'Encontro')}</div><h2>${esc(combat.encounter_title || 'Combate em andamento')}</h2><p>${esc(combat.description || '')}</p></div><div class="combat-round-stamp"><strong>${Number(combat.round)||1}</strong><small>Rodada</small><span>${esc(threat)}</span></div></div><div class="combat-current-actor"><span class="tag ${ownTurn ? 'tag-green' : ''}">${ownTurn ? 'Sua vez' : result.status === 'won' ? 'Vitória' : result.status === 'lost' ? 'Derrota' : 'Turno da companhia'}</span><strong>${!combatActive ? 'Encontro encerrado' : actor?.kind === 'monster' ? 'Ação inimiga' : esc(participants.find(item => item.character_id === actor?.actor_id)?.name || 'Aguardando turno')}</strong><small>Iniciativa por D20 · turnos validados pelo banco</small></div>${statusMessage}<div class="combat-section-heading"><h3>Inimigos</h3><small>${aliveEnemies.length} ativo(s) de ${enemies.length}</small></div><div class="combatant-grid">${enemyCards}</div><div class="combat-section-heading"><h3>Companhia</h3><small>${livingEntries(participants).length} aventureiro(s) em combate</small></div><div class="combat-party-grid">${playerCards}</div>${ownActionBar}<div class="combat-history"><div class="combat-section-heading"><h3>Relato do combate</h3><small>Eventos recentes sincronizados</small></div><ol>${log || '<li>O combate começou.</li>'}</ol></div></section>`;
@@ -888,7 +959,7 @@ async function playExplorationDice(result, title) {
   document.body.append(overlay);
   const resultHtml = `<div class="v426-universal-final"><span>${successLabel}</span><strong>${roll.total}</strong><small>D20 ${roll.natural} · Bônus ${formatModifier(roll.bonus)} · ${esc(roll.skill_key || 'Perícia')} · CD ${roll.dc}</small></div>`;
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.0.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.1.0');
     await diceModule.play(overlay,{dice:[{sides:20,value:Number(roll.natural)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(title||'Investigação'),kicker:`${String(roll.skill_key||'PERÍCIA').toUpperCase()} · ${String(roll.character_name||'AVENTUREIRO').toUpperCase()}`,seed:(Date.now() ^ Number(roll.natural)*997)>>>0,resultHtml});
   } catch (error) {
     console.error('Animação D20 de exploração indisponível:',error);
@@ -955,7 +1026,7 @@ function renderQuestPanel() {
   if (!state.activeCampaign || !state.storyStatus?.started) return '';
   const isHost = state.activeCampaign.created_by === state.user?.id;
   if (state.questError) {
-    return `<section class="panel quest-panel"><div class="panel-title"><div><div class="eyebrow">Etapa 1.8 · Progressão</div><h2>Missões e recompensas</h2></div><span class="tag">v2.0.0</span></div><div class="notice error">${esc(state.questError.message || 'Não foi possível carregar as missões.')}<br>Execute <code>supabase/migration-v2.0.0.sql</code> e recarregue a campanha.</div></section>`;
+    return `<section class="panel quest-panel"><div class="panel-title"><div><div class="eyebrow">Etapa 1.8 · Progressão</div><h2>Missões e recompensas</h2></div><span class="tag">v2.1.0</span></div><div class="notice error">${esc(state.questError.message || 'Não foi possível carregar as missões.')}<br>Execute <code>supabase/migration-v2.1.0.sql</code> e recarregue a campanha.</div></section>`;
   }
   if (!state.questStatus?.started) return '';
   const missions = Array.isArray(state.questStatus.missions) ? state.questStatus.missions : [];
@@ -1042,12 +1113,131 @@ function renderStoryPanel() {
   return `<section class="panel story-panel"><div class="story-panel-heading"><div><div class="eyebrow">Mestre Virtual · ${esc(narrative.chapter_key || '')}</div><h2>${esc(narrative.chapter_title || 'A jornada de Aethra')}</h2><p>${esc(narrative.chapter_subtitle || '')}</p></div><span class="tag ${canAct ? 'tag-green' : 'tag-muted'}">${canAct ? 'Narrativa ativa' : 'Sessão pausada'}</span></div><div class="story-scene-heading"><div><span class="eyebrow">${esc(node.location || 'Aethra')}</span><h3>${esc(node.title || 'Cena narrativa')}</h3></div><span class="story-stage-mark">${stage === 'voting' ? '⚖ Votação' : stage === 'scene' ? '✧ Narração' : stage === 'tie_break' ? '⚖ Desempate' : stage === 'host_tiebreak' ? '♛ Decisão final' : '✦ Concluído'}</span></div>${stageContent}<div class="story-lower-grid"><section><div class="panel-title"><div><h3>Diário de missões</h3><small>Objetivos registrados pela narrativa</small></div></div><div class="story-missions">${missionCards || '<p class="muted-copy">Nenhuma missão registrada.</p>'}</div></section><section><div class="panel-title"><div><h3>Crônica da companhia</h3><small>Últimos acontecimentos salvos</small></div></div><ol class="story-event-list">${eventList || '<li><span>Aguardando acontecimentos</span></li>'}</ol></section></div></section>`;
 }
 
+async function refreshLobbyStatus(campaignId) {
+  state.lobbyStatus = null;
+  if (!state.client || !campaignId) return;
+  const { data, error } = await state.client.rpc('bpa_v21_get_lobby_status', { p_campaign_id: campaignId });
+  if (error) { state.lobbyStatus = null; console.warn('Sala de espera:', error); return; }
+  state.lobbyStatus = data || null;
+}
+
+async function refreshTargetedPrompts(campaignId) {
+  state.targetedPrompts = [];
+  state.promptError = null;
+  if (!state.client || !campaignId) return;
+  const { data, error } = await state.client.rpc('bpa_v21_get_prompts', { p_campaign_id: campaignId });
+  if (error) { state.promptError = error; return; }
+  state.targetedPrompts = Array.isArray(data) ? data : [];
+}
+
+function renderWaitingRoomPanel() {
+  const campaign = state.activeCampaign;
+  if (!campaign || campaign.status !== 'lobby') return '';
+  const lobby = state.lobbyStatus || {};
+  const members = lobby.members || state.members.map(m => ({...m, lobby_ready:false}));
+  const myMember = members.find(m => m.user_id === state.user.id);
+  const isHost = campaign.created_by === state.user.id;
+  const ready = Number(lobby.ready_count || 0);
+  const total = Number(lobby.member_count || state.members.length);
+  const allReady = total > 0 && ready === total && Number(lobby.assigned_count || 0) === total;
+  const ownCharacters = state.characters.map(c => `<option value="${c.id}">${esc(c.name)} · ${esc(className(c.class_key))} · Nv. ${c.level}</option>`).join('');
+  const memberCards = members.map(m => {
+    const summary = m.character_summary || {};
+    const isSelf = m.user_id === state.user.id;
+    const readyLabel = m.lobby_ready ? 'Pronto' : m.character_id ? 'Preparando ficha' : 'Sem ficha';
+    return `<div class="lobby-ready-member"><div class="lobby-ready-avatar">${m.lobby_ready ? '✓' : '·'}</div><div class="lobby-ready-copy"><strong>${esc(summary.name || 'Aventureiro sem ficha')}</strong><small>${m.character_id ? `${esc(className(summary.class_key))} · Nv. ${Number(summary.level || 1)}` : 'Ainda não vinculou personagem'} · ${m.role === 'host' ? 'Anfitrião' : 'Jogador'}</small></div><span class="tag ${m.lobby_ready ? 'tag-green' : 'tag-muted'}">${readyLabel}</span></div>`;
+  }).join('');
+  const selfControls = !myMember?.character_id ? `<div class="lobby-character-assign"><p>Crie sua ficha ou escolha uma que já possua para participar da campanha.</p>${state.characters.length ? `<div class="field"><label for="lobby-character-select">SELECIONAR PERSONAGEM</label><select id="lobby-character-select">${ownCharacters}</select></div><button class="button button-outline button-small" data-action="assign-lobby-character">Vincular personagem</button>` : ''}<button class="button button-primary button-small" data-action="create-character">Criar ficha agora</button></div>` : `<button class="button ${myMember.lobby_ready ? 'button-outline' : 'button-primary'} button-small" data-action="lobby-ready" data-ready="${myMember.lobby_ready ? 'false' : 'true'}">${myMember.lobby_ready ? 'Cancelar prontidão' : 'Estou pronto'}</button>`;
+  return `<section class="panel waiting-room-panel"><div class="waiting-room-heading"><div><div class="eyebrow">Preparação da companhia · sala de espera</div><h2>Todos se preparam para Aethra</h2><p>Crie ou selecione seu personagem, confira a ficha e marque Pronto. O anfitrião começa quando todos estiverem preparados.</p></div><div class="waiting-room-counter"><strong>${ready}/${total}</strong><small>prontos</small></div></div><div class="waiting-room-progress"><i style="width:${total ? ready / total * 100 : 0}%"></i></div><div class="waiting-room-columns"><div class="waiting-room-members">${memberCards || '<p class="muted-copy">Aguardando integrantes.</p>'}</div><div class="waiting-room-self">${selfControls}</div></div>${isHost ? `<div class="waiting-room-host"><button class="button button-primary" data-action="lobby-start-campaign" ${allReady ? '' : 'disabled'}>Iniciar campanha</button><small>${allReady ? 'Todos estão prontos. O Mestre Virtual iniciará automaticamente.' : 'Aguarde todos vincularem uma ficha e marcarem Pronto.'}</small></div>` : '<div class="notice">Aguardando o anfitrião iniciar a campanha quando todos estiverem prontos.</div>'}</section>`;
+}
+
+function renderTargetedPromptPanel() {
+  if (!state.activeCampaign || state.activeCampaign.status !== 'active') return '';
+  const prompts = state.targetedPrompts || [];
+  if (state.promptError) return `<section class="panel prompt-panel"><div class="eyebrow">Mestre Virtual · desafios e escolhas</div><h2>Solicitações especiais indisponíveis</h2><div class="notice error">Execute a migração <code>migration-v2.1.0.sql</code> para ativar votações individuais e testes direcionados.</div></section>`;
+  const isHost = state.activeCampaign.created_by === state.user.id;
+  const cards = prompts.map(p => {
+    const targetName = state.members.find(m => m.user_id === p.target_user_id)?.character_summary?.name || 'jogador selecionado';
+    const secret = p.visibility === 'secret';
+    const result = p.result_json || {};
+    const options = Array.isArray(p.options) ? p.options : [];
+    let action = '';
+    if (p.status === 'open' && !p.my_response && (!p.target_user_id || p.target_user_id === state.user.id)) {
+      action = p.event_type === 'vote'
+        ? `<div class="prompt-options">${options.map(o => `<button class="button button-outline button-small" data-action="prompt-vote" data-prompt-id="${p.id}" data-option-key="${esc(o.key)}">${esc(o.label)}</button>`).join('')}</div>`
+        : `<button class="button button-primary button-small" data-action="prompt-roll-open" data-prompt-id="${p.id}">Rolar D${Number(p.die_sides)}</button>`;
+    } else if (p.status === 'open' && p.target_user_id && p.target_user_id !== state.user.id) action = `<small class="field-hint">Somente ${esc(targetName)} pode responder. Você acompanha o resultado.</small>`;
+    else if (p.my_response) action = '<small class="tag tag-green">Sua resposta registrada</small>';
+    let outcome = '';
+    if (p.status === 'tie') outcome = '<div class="notice">A votação terminou empatada. O anfitrião poderá decidir como prosseguir.</div>';
+    else if (p.status === 'resolved' && p.event_type === 'vote') outcome = `<div class="prompt-result">Escolha vencedora: <strong>${esc(options.find(o => o.key === result.winner)?.label || result.winner || 'ver resultado')}</strong></div>`;
+    else if (p.status === 'resolved' && p.event_type === 'roll' && result.rolls) outcome = `<div class="prompt-result">Resultado: ${result.rolls.map(r => `Dado ${r.roll} · ${r.success ? 'sucesso' : 'falha'}`).join(' | ')}</div>`;
+    const targetLabel = p.target_user_id ? `Direcionado a ${esc(targetName)}` : 'Toda a companhia';
+    return `<article class="prompt-card ${secret ? 'prompt-secret' : ''}"><div class="prompt-card-top"><span class="tag">${p.event_type === 'vote' ? 'Votação especial' : `Teste D${Number(p.die_sides)}`}</span><span class="tag ${secret ? 'tag-secret' : 'tag-muted'}">${secret ? 'SEGREDO' : targetLabel}</span></div>${secret ? '<p class="prompt-secret-warning">SEGREDO — apenas você deve saber. Não diga em voz alta nem compartilhe com os demais.</p>' : ''}<h3>${esc(p.prompt)}</h3>${p.event_type === 'roll' ? `<p class="muted-copy">Dado D${Number(p.die_sides)} · dificuldade ${Number(p.difficulty)}+ para obter sucesso.</p>` : ''}${action}${outcome}<small>${formatDate(p.created_at)}</small></article>`;
+  }).join('');
+  return `<section class="panel prompt-panel"><div class="panel-title"><div><div class="eyebrow">Mestre Virtual · decisões especiais</div><h2>Chamados da aventura</h2><small>Votações e testes para toda a companhia ou para um aventureiro específico.</small></div>${isHost ? '<button class="button button-primary button-small" data-action="prompt-create">Nova solicitação</button>' : ''}</div><div class="prompt-grid">${cards || '<p class="muted-copy">Nenhuma votação ou rolagem especial em aberto.</p>'}</div></section>`;
+}
+
+function openPromptCreateModal() {
+  const targets = state.members.map(m => `<option value="${m.user_id}">${esc(m.character_summary?.name || 'Jogador sem ficha')}</option>`).join('');
+  openModal(`<div class="modal-kicker">Mestre Virtual · nova solicitação</div><h2>Votação ou teste de dados</h2><form class="form-stack" data-form="prompt-create"><div class="field"><label>TIPO</label><select name="event_type" id="prompt-type"><option value="vote">Votação</option><option value="roll">Rolagem de dados</option></select></div><div class="field"><label>QUEM PODE RESPONDER?</label><select name="target_user_id"><option value="">Toda a companhia</option>${targets}</select></div><div class="field"><label>VISIBILIDADE</label><select name="visibility"><option value="public">Pública</option><option value="secret">Secreta — somente o jogador selecionado</option></select></div><div class="field"><label>INSTRUÇÃO DO MESTRE VIRTUAL</label><textarea name="prompt" rows="3" maxlength="500" required placeholder="Ex.: Você percebe um símbolo escondido na parede..."></textarea></div><div id="prompt-vote-fields"><div class="field"><label>OPÇÕES (uma por linha, 2 a 5 opções)</label><textarea name="options" rows="4" placeholder="Examinar a parede\nChamar os companheiros\nDeixar o local"></textarea></div></div><div id="prompt-roll-fields" hidden><div class="form-row"><div class="field"><label>DADO</label><select name="die_sides"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option><option>20</option><option>100</option></select></div><div class="field"><label>DIFICULDADE (RESULTADO MÍNIMO)</label><input name="difficulty" type="number" min="1" max="100" value="4"></div></div></div><div class="notice">Uma solicitação secreta será exibida apenas ao jogador selecionado, começando com o aviso para não revelar a informação.</div><div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Enviar solicitação</button></div></form>`, true);
+}
+
+async function assignLobbyCharacter() {
+  const characterId = $('#lobby-character-select')?.value;
+  if (!characterId) throw new Error('Selecione um personagem.');
+  const { error } = await state.client.rpc('bpa_v21_assign_lobby_character', { p_campaign_id: state.activeCampaign.id, p_character_id: characterId });
+  if (error) throw error;
+  await fetchCampaignData(state.activeCampaign.id);
+  showToast('Personagem vinculado à sala de espera. Confira a ficha e marque Pronto.');
+}
+
+async function respondToPrompt(promptId, optionKey = null) {
+  const { data, error } = await state.client.rpc('bpa_v21_respond_to_prompt', { p_prompt_id: promptId, p_option_key: optionKey });
+  if (error) throw error;
+  await refreshTargetedPrompts(state.activeCampaign.id);
+  render();
+  if (data.my_roll) {
+    const prompt = state.targetedPrompts.find(p => p.id === promptId);
+    await showPromptDiceResult(data.my_roll, prompt);
+  } else showToast(data.status === 'resolved' ? 'Todos responderam. O Mestre Virtual já recebeu o resultado.' : 'Sua resposta foi registrada.');
+}
+
+async function showPromptDiceResult(value, prompt) {
+  closeModal();
+  const overlay = document.createElement('div'); overlay.className='dice-overlay'; overlay.setAttribute('role','dialog'); overlay.setAttribute('aria-modal','true'); document.body.append(overlay);
+  const success = Number(value) >= Number(prompt?.difficulty || 1);
+  const resultHtml = `<div class="v426-universal-final"><span>${success ? 'SUCESSO' : 'FALHA'}</span><strong>${value}</strong><small>D${Number(prompt?.die_sides || 20)} · dificuldade ${Number(prompt?.difficulty || 1)}+</small></div>`;
+  try {
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.1.0');
+    await diceModule.play(overlay,{dice:[{sides:Number(prompt?.die_sides || 20),value:Number(value)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(prompt?.prompt||'Rolagem solicitada pelo Mestre Virtual'),kicker:'DESAFIO DA AVENTURA',resultHtml});
+  } catch(error) {
+    console.warn('Renderização do dado indisponível:',error);
+    overlay.innerHTML=`<div class="dice-result-fallback"><span>${success?'SUCESSO':'FALHA'}</span><strong>${value}</strong><p>D${Number(prompt?.die_sides||20)} · dificuldade ${Number(prompt?.difficulty||1)}+</p><button class="button button-primary" data-action="dismiss-roll">Continuar</button></div>`;
+  }
+}
+
+function maybeShowNarrativePopup() {
+  const status = state.storyStatus;
+  if (!status?.started || !status.node || !state.activeCampaign) return;
+  const narrative = status.narrative || {};
+  const key = `${state.activeCampaign.id}:${narrative.node_key || status.node.node_key}:${narrative.stage || 'scene'}`;
+  if (state.lastStoryPopupKey === key) return;
+  state.lastStoryPopupKey = key;
+  const stage = narrative.stage || 'scene';
+  const choices = stage === 'voting' || stage === 'tie_break'
+    ? (status.node.options || []).filter(o => !narrative.tie_options?.length || narrative.tie_options.includes(o.key))
+    : [];
+  const choiceHtml = choices.map(o => `<button class="button button-outline button-block" data-action="story-vote" data-option-key="${esc(o.key)}">${esc(o.label)}</button>`).join('');
+  openModal(`<div class="modal-kicker">Mestre Virtual · ${esc(status.node.location || 'Aethra')}</div><h2>${esc(status.node.title || 'A aventura continua')}</h2>${stage === 'voting' || stage === 'tie_break' ? `<p class="modal-description">${esc(status.node.prompt || 'A companhia precisa decidir.')}</p><div class="prompt-options">${choiceHtml}</div>` : `<div class="narrative-popup-copy">${esc(status.node.narration || '')}</div>`}<div class="modal-actions"><button class="button button-primary" type="button" data-action="close-modal">Continuar</button></div>` , true);
+}
+
 function renderSessionPanel() {
   const campaign = state.activeCampaign;
-  if (!campaign) return '';
+  if (!campaign || campaign.status === 'lobby') return '';
   const isHost = campaign.created_by === state.user.id;
   const status = state.sessionStatus || { started:false, members:[], events:[], history:[] };
-  if (state.sessionError) return `<section class="panel session-panel"><div class="eyebrow">Central da sessão · v2.0.0</div><h2>Gestão de sessão indisponível</h2><div class="notice error">${esc(state.sessionError.message || 'Não foi possível carregar a central.')}<br>Execute <code>migration-v2.0.0.sql</code> e atualize a sala.</div></section>`;
+  if (state.sessionError) return `<section class="panel session-panel"><div class="eyebrow">Central da sessão · v2.1.0</div><h2>Gestão de sessão indisponível</h2><div class="notice error">${esc(state.sessionError.message || 'Não foi possível carregar a central.')}<br>Execute <code>migration-v2.1.0.sql</code> e atualize a sala.</div></section>`;
   const session = status.current_session;
   const members = (status.members || []).map(m => `<div class="session-member-row"><div class="session-member-avatar">${m.ready ? '✓' : '·'}</div><div class="session-member-copy"><strong>${esc(m.character_name || 'Aventureiro')}</strong><small>${m.role === 'host' ? 'Anfitrião' : 'Jogador'} · Nv. ${Number(m.level || 1)}</small></div><span class="tag ${m.ready ? 'tag-green' : 'tag-muted'}">${m.ready ? 'Pronto' : m.present ? 'Aguardando' : 'Ausente'}</span></div>`).join('');
   const events = (status.events || []).slice(0,8).map(e => {
@@ -1098,7 +1288,7 @@ function renderCampaignControlPanel() {
     ['Sessões',String(Number(o.session_count||0))],
     ['Integrantes',String(Number(o.member_count||state.members.length))]
   ];
-  return `<section class="panel campaign-control-panel"><div class="campaign-control-head"><div><div class="eyebrow">Continuidade · v2.0.0</div><h2>Central da Campanha</h2><p>Resumo integrado dos módulos e pontos de restauração para preservar a jornada entre sessões e dispositivos.</p></div><span class="tag ${status==='completed'?'tag-green':status==='active'?'tag-green':'tag-muted'}">${status==='completed'?'Concluída':status==='active'?'Ativa':'Pausada / Lobby'}</span></div>
+  return `<section class="panel campaign-control-panel"><div class="campaign-control-head"><div><div class="eyebrow">Continuidade · v2.1.0</div><h2>Central da Campanha</h2><p>Resumo integrado dos módulos e pontos de restauração para preservar a jornada entre sessões e dispositivos.</p></div><span class="tag ${status==='completed'?'tag-green':status==='active'?'tag-green':'tag-muted'}">${status==='completed'?'Concluída':status==='active'?'Ativa':'Pausada / Lobby'}</span></div>
     <div class="campaign-system-grid">${systemRows.map(([label,value])=>`<div class="campaign-system-cell"><small>${esc(label)}</small><strong>${esc(value)}</strong></div>`).join('')}</div>
     ${o.latest_backup?`<div class="campaign-last-save"><span><small>ÚLTIMO SALVAMENTO</small><strong>${esc(o.latest_backup.label)}</strong><em>${formatDate(o.latest_backup.created_at)} · ${Math.max(1,Math.round(Number(o.latest_backup.byte_size||0)/1024))} KB</em></span><span class="tag tag-green">Protegido</span></div>`:`<div class="notice">Ainda não existe um ponto de restauração manual. A campanha já é persistida no Supabase; crie uma cópia para poder voltar a este estado futuramente.</div>`}
     <div class="campaign-control-actions">${host?`<button class="button button-primary" data-action="campaign-create-backup">Criar salvamento agora</button><button class="button button-outline" data-action="campaign-backups">Gerenciar / importar salvamentos</button>${status==='completed'?`<button class="button button-outline" data-action="campaign-reopen">Reabrir campanha</button>`:`<button class="button button-danger" data-action="campaign-complete">Concluir campanha</button>`}`:'<p class="muted-copy">O anfitrião gerencia os pontos de restauração e o encerramento da campanha.</p>'}</div>
@@ -1161,7 +1351,7 @@ async function importCampaignBackup(file) {
   const raw=await file.text();
   let snapshot;
   try { snapshot=JSON.parse(raw); } catch { throw new Error('O arquivo selecionado não contém JSON válido.'); }
-  if(snapshot?.application!=='Batalha por Aethra' || Number(snapshot?.snapshot_version)!==1) throw new Error('Este não é um backup compatível do Batalha por Aethra v2.0.0.');
+  if(snapshot?.application!=='Batalha por Aethra' || Number(snapshot?.snapshot_version)!==1) throw new Error('Este não é um backup compatível do Batalha por Aethra v2.1.0.');
   if(snapshot?.campaign_id!==state.activeCampaign.id) throw new Error('O arquivo pertence a outra campanha. Para proteger a companhia, a importação exige o mesmo ID de campanha.');
   if(!window.confirm('Importar e restaurar este arquivo? O estado atual será substituído. A campanha ficará pausada após a operação.')) return;
   const {data,error}=await state.client.rpc('bpa_v20_import_backup',{p_campaign_id:state.activeCampaign.id,p_snapshot:snapshot});
@@ -1185,13 +1375,14 @@ function renderLobby() {
   const code = campaign.code;
   const memberRows = state.members.map(m => {
     const summary = m.character_summary || {};
-    const portrait = summary.portrait || './assets/portraits/hero-navigator.webp';
+    const portrait = portraitFor(summary.class_key);
     return `<div class="member-row"><img src="${esc(portrait)}" alt=""><div><strong>${esc(summary.name || 'Aventureiro')}</strong><small>${esc(className(summary.class_key))} · Nível ${Number(summary.level || 1)}</small></div><span class="tag ${m.role === 'host' ? 'tag-green' : ''}">${m.role === 'host' ? 'Anfitrião' : 'Jogador'}</span>${isHost && ['active','paused'].includes(campaign.status) ? `<button class="button button-outline button-small" data-action="open-xp-award" data-id="${m.character_id}">Conceder XP</button>` : ''}</div>`;
   }).join('');
   const onlineCount = state.online.length;
   app.innerHTML = `
     <div class="dashboard-head"><div><a href="#" class="dice-lab-link" data-action="back-dashboard">← Voltar ao salão</a><div class="eyebrow" style="margin-top:13px">Sala da companhia</div><h1>${esc(campaign.title)}</h1><p>Campanha criada em ${formatDate(campaign.created_at)}.</p></div><div class="dashboard-actions"><button class="button button-outline" data-action="copy-code">Copiar convite</button>${isHost ? `<button class="button button-danger" data-action="delete-campaign">Excluir campanha</button>` : `<button class="button button-quiet" data-action="leave-campaign">Sair da campanha</button>`}</div></div>
     <section class="lobby-banner"><div class="eyebrow">Código de reunião</div><h1>${isHost ? 'Sua companhia está reunida.' : 'Você chegou à companhia.'}</h1><p>${isHost ? 'Compartilhe o código para que seus amigos entrem nesta sala.' : 'Aguarde o anfitrião preparar o início da aventura.'}</p><div class="lobby-meta"><span class="tag ${campaign.status === 'active' ? 'tag-green' : ''}">${campaign.status === 'active' ? 'Sessão aberta' : campaign.status === 'paused' ? 'Sessão pausada' : campaign.status === 'completed' ? 'Concluída' : 'Aguardando início'}</span><span class="tag">${state.members.length}/6 aventureiros</span><span class="tag">${onlineCount} conectado(s) agora</span></div><div class="copy-row" style="margin-top:19px"><div class="code-display">${esc(code)}</div><button class="button button-primary" data-action="copy-code">Copiar código</button></div></section>
+    ${renderWaitingRoomPanel()}
     ${renderSessionPanel()}
     ${renderCampaignControlPanel()}
     <div class="lobby-columns">
@@ -1202,6 +1393,7 @@ function renderLobby() {
       </section>
     </div>
     ${renderStoryPanel()}
+    ${renderTargetedPromptPanel()}
     ${renderQuestPanel()}
     ${renderExplorationPanel()}
     ${renderCombatPanel()}
@@ -1227,6 +1419,7 @@ async function loadDashboard() {
   if (membershipsResult.error) console.error('Falha ao carregar campanhas:', membershipsResult.error);
   state.characters = charactersResult.data || [];
   state.campaigns = membershipsResult.data || [];
+  await loadClassArt(state.user.id);
   render();
 }
 
@@ -1239,6 +1432,9 @@ async function fetchCampaignData(campaignId) {
   if (membersResult.error) throw membersResult.error;
   state.activeCampaign = campaignResult.data;
   state.members = membersResult.data || [];
+  await loadClassArt(state.activeCampaign.created_by || state.user.id);
+  await refreshLobbyStatus(campaignId);
+  await refreshTargetedPrompts(campaignId);
   await refreshStoryStatus(campaignId);
   await refreshExplorationStatus(campaignId);
   await refreshCombatStatus(campaignId);
@@ -1257,6 +1453,7 @@ async function refreshStoryStatus(campaignId) {
     return;
   }
   state.storyStatus = data || { started: false };
+  maybeShowNarrativePopup();
 }
 async function refreshQuestStatus(campaignId) {
   state.questStatus = null;
@@ -1306,6 +1503,9 @@ async function subscribeCampaign(campaignId) {
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bpa_campaign_quest_events_v18', filter: `campaign_id=eq.${campaignId}` }, async () => {
       try { await refreshQuestStatus(campaignId); render(); } catch (error) { console.error(error); }
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'bpa_campaign_prompts_v21', filter: `campaign_id=eq.${campaignId}` }, async () => {
+      try { await refreshTargetedPrompts(campaignId); render(); } catch (error) { console.error(error); }
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'bpa_campaign_sessions_v19', filter: `campaign_id=eq.${campaignId}` }, async () => {
       try { await refreshSessionStatus(campaignId); render(); } catch (error) { console.error(error); }
@@ -1497,7 +1697,7 @@ async function submitRollCheck(form) {
   overlay.setAttribute('aria-label', `Resultado de teste: ${naturalLabel}`);
   document.body.append(overlay);
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.0.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.1.0');
     await diceModule.play(overlay, {
       dice: result.rolls.map(value => ({ sides: 20, value })),
       theme: String(data.get('theme') || 'ixalan'),
@@ -1620,7 +1820,7 @@ async function submitCreateCampaign(form) {
   button.disabled = true; button.textContent = 'Criando sala…';
   const result = await state.client.rpc('create_campaign', {
     p_title: String(data.get('title') || '').trim(),
-    p_character_id: String(data.get('character_id'))
+    p_character_id: String(data.get('character_id') || '').trim() || null
   });
   if (result.error) {
     $('#campaign-feedback', form).innerHTML = `<div class="notice error">${esc(result.error.message)}</div>`;
@@ -1638,10 +1838,10 @@ async function submitJoinCampaign(form) {
   const data = new FormData(form);
   const button = form.querySelector('button[type="submit"]');
   button.disabled = true; button.textContent = 'Entrando…';
-  const result = await state.client.rpc('join_campaign', {
-    p_code: String(data.get('code') || '').trim().toUpperCase(),
-    p_character_id: String(data.get('character_id'))
-  });
+  const characterId = String(data.get('character_id') || '').trim();
+  const result = characterId
+    ? await state.client.rpc('join_campaign', { p_code: String(data.get('code') || '').trim().toUpperCase(), p_character_id: characterId })
+    : await state.client.rpc('bpa_v21_join_campaign_waiting', { p_code: String(data.get('code') || '').trim().toUpperCase() });
   if (result.error) {
     $('#join-feedback', form).innerHTML = `<div class="notice error">${esc(result.error.message)}</div>`;
     button.disabled = false; button.textContent = 'Entrar na companhia';
@@ -1651,7 +1851,64 @@ async function submitJoinCampaign(form) {
   closeModal();
   await loadDashboard();
   await openCampaign(joined.campaign_id);
-  showToast('Você entrou na companhia.');
+  showToast(characterId ? 'Você entrou na companhia.' : 'Você entrou na sala de espera. Crie sua ficha e marque Pronto.');
+}
+
+async function checkConnectionFromSettings() {
+  const form = $('#settings-form', modalRoot);
+  const feedback = $('#settings-feedback', modalRoot);
+  const url = String(new FormData(form).get('url') || '').trim().replace(/\/$/, '');
+  const key = String(new FormData(form).get('key') || '').trim();
+  if (!/^https:\/\/[a-z0-9.-]+\.supabase\.co$/i.test(url) || key.length < 20 || /service_role|secret/i.test(key)) {
+    feedback.innerHTML = '<div class="notice error">Informe URL e chave pública válidas para testar a conexão.</div>'; return;
+  }
+  const button = form.querySelector('[data-action="check-connection"]');
+  button.disabled = true; button.textContent = 'Testando…';
+  try {
+    const health = await fetch(`${url}/auth/v1/health`, { headers: { apikey: key } });
+    if (!health.ok) throw new Error(`Servidor Supabase respondeu com HTTP ${health.status}. Confira a URL e a chave pública.`);
+    const previousConfig = resolveConfig();
+    const canCheckProtectedData = url === previousConfig.url && Boolean(state.session?.access_token);
+    if (canCheckProtectedData) {
+      const testClient = createClient(url, key, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: `Bearer ${state.session.access_token}` } }
+      });
+      const { error: tableError } = await testClient.from('campaigns').select('id').limit(1);
+      if (tableError) throw new Error(`Servidor acessível, mas a consulta autenticada ao banco falhou: ${tableError.message}`);
+      feedback.innerHTML = '<div class="notice notice-success">Conexão estabelecida. Auth e banco de campanhas responderam usando sua sessão atual.</div>';
+    } else {
+      feedback.innerHTML = '<div class="notice notice-success">Servidor Supabase acessível. Salve a configuração e entre na conta para validar as tabelas protegidas.</div>';
+    }
+  } catch (error) {
+    feedback.innerHTML = `<div class="notice error">Falha no teste de conexão: ${esc(error.message || 'Não foi possível alcançar o Supabase.')}</div>`;
+  } finally { button.disabled = false; button.textContent = 'Testar conexão'; }
+}
+
+async function deleteOwnAccount() {
+  if (!state.client || !state.user) throw new Error('Entre na sua conta antes de solicitar a exclusão.');
+  const phrase = window.prompt('Esta ação é permanente. Para confirmar, digite EXCLUIR MINHA CONTA:');
+  if (phrase !== 'EXCLUIR MINHA CONTA') return;
+  const result = await state.client.functions.invoke('delete-account', { body: {} });
+  if (result.error) throw new Error(`A função segura delete-account não concluiu: ${result.error.message}. Confira a publicação da Edge Function no Supabase.`);
+  await state.client.auth.signOut();
+  state.session=null; state.user=null; state.characters=[]; state.campaigns=[]; state.activeCampaign=null; state.members=[];
+  closeModal(); setConnection(false,'Conta excluída'); render(); showToast('Conta e dados vinculados excluídos.');
+}
+
+async function submitPromptCreate(form) {
+  const data = new FormData(form);
+  const type = String(data.get('event_type') || 'vote');
+  const options = type === 'vote' ? String(data.get('options') || '').split('\n').map(x=>x.trim()).filter(Boolean).map((label,i)=>({key:`choice_${i+1}`,label})) : [];
+  const targetRaw = String(data.get('target_user_id') || '').trim();
+  const { error } = await state.client.rpc('bpa_v21_create_prompt', {
+    p_campaign_id: state.activeCampaign.id, p_event_type: type,
+    p_visibility: String(data.get('visibility') || 'public'), p_target_user_id: targetRaw || null,
+    p_prompt: String(data.get('prompt') || '').trim(), p_options: options,
+    p_die_sides: Number(data.get('die_sides') || 20), p_difficulty: Number(data.get('difficulty') || 10)
+  });
+  if (error) throw error;
+  closeModal(); await refreshTargetedPrompts(state.activeCampaign.id); render(); showToast('Solicitação enviada pelo Mestre Virtual.');
 }
 
 async function saveSettings(form) {
@@ -1665,25 +1922,32 @@ async function saveSettings(form) {
   if (key.length < 20 || /service_role|secret/i.test(key)) {
     feedback.innerHTML = '<div class="notice error">Use apenas a chave pública publishable/anon. Não utilize chaves secret ou service_role.</div>'; return;
   }
+  const previousConfig = resolveConfig();
+  const activeCampaignId = state.activeCampaign?.id || null;
+  const sameProject = url === previousConfig.url;
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ url, key }));
   closeModal();
-  const wasSignedIn = Boolean(state.session);
   if (state.channel && state.client) await state.client.removeChannel(state.channel);
-  state.channel = null; state.activeCampaign = null;
-  if (!wasSignedIn) {
-    initializeClient();
-    if (state.client) {
-      const { data, error } = await state.client.auth.getSession();
-      if (!error && data.session) { state.session = data.session; state.user = data.session.user; await loadDashboard(); }
-      else render();
-    }
-  } else {
-    showToast('Configuração salva. Entre novamente para usar a nova conexão.');
-    await state.client.auth.signOut();
+  state.channel = null;
+  if (!sameProject) {
     state.session = null; state.user = null; state.characters = []; state.campaigns = [];
-    initializeClient(); render();
+    state.activeCampaign = null; state.members = [];
   }
-  showToast('Conexão Supabase configurada neste navegador.');
+  state.client = null;
+  initializeClient();
+  if (!state.client) { render(); showToast('Configuração salva, mas a conexão ainda não está pronta.', 'error'); return; }
+  const { data: sessionData, error: sessionError } = await state.client.auth.getSession();
+  if (sessionError) throw sessionError;
+  state.session = sessionData.session;
+  state.user = sessionData.session?.user || null;
+  if (state.user) {
+    await loadDashboard();
+    if (sameProject && activeCampaignId) await openCampaign(activeCampaignId);
+    showToast(sameProject ? 'Conexão restabelecida. Sua sessão foi mantida.' : 'Conexão configurada. Você já pode entrar e criar sua sala.');
+  } else {
+    render();
+    showToast('Conexão configurada. Entre na sua conta para continuar.');
+  }
 }
 
 async function updateCampaignStatus(status) {
@@ -1745,11 +2009,20 @@ async function handleAction(action, button) {
       break;
     case 'start-session': await updateCampaignStatus('active'); break;
     case 'pause-session': await updateCampaignStatus('paused'); break;
-    case 'session-start': { const {data,error}=await state.client.rpc('bpa_v19_start_session',{p_campaign_id:state.activeCampaign.id,p_title:null}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão iniciada. A companhia já pode marcar prontidão.'); break; }
+    case 'session-start': { const {data,error}=await state.client.rpc('bpa_v19_start_session',{p_campaign_id:state.activeCampaign.id,p_title:null}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão retomada.'); break; }
+    case 'lobby-ready': { const {data,error}=await state.client.rpc('bpa_v21_set_lobby_ready',{p_campaign_id:state.activeCampaign.id,p_ready:button.dataset.ready==='true'}); if(error) throw error; state.lobbyStatus=data; render(); showToast(button.dataset.ready==='true'?'Você está pronto para começar.':'Prontidão cancelada.'); break; }
+    case 'assign-lobby-character': await assignLobbyCharacter(); break;
+    case 'lobby-start-campaign': { const {data,error}=await state.client.rpc('bpa_v21_start_campaign',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await fetchCampaignData(state.activeCampaign.id); showToast('Campanha iniciada! O Mestre Virtual começou a narrar.'); break; }
     case 'session-pause': { const {data,error}=await state.client.rpc('bpa_v19_control_session',{p_campaign_id:state.activeCampaign.id,p_action:'pause',p_summary:''}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão pausada com o progresso preservado.'); break; }
     case 'session-resume': { const {data,error}=await state.client.rpc('bpa_v19_control_session',{p_campaign_id:state.activeCampaign.id,p_action:'resume',p_summary:''}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão retomada.'); break; }
     case 'session-end': { if(!window.confirm('Encerrar esta sessão? A campanha continuará salva e poderá receber uma nova sessão.')) break; const {data,error}=await state.client.rpc('bpa_v19_control_session',{p_campaign_id:state.activeCampaign.id,p_action:'end',p_summary:''}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão encerrada. A campanha permanece salva.'); break; }
     case 'session-ready': { const {data,error}=await state.client.rpc('bpa_v19_set_ready',{p_campaign_id:state.activeCampaign.id,p_ready:button.dataset.ready==='true'}); if(error) throw error; state.sessionStatus=data; render(); showToast(button.dataset.ready==='true'?'Prontidão registrada.':'Prontidão removida.'); break; }
+    case 'prompt-create': openPromptCreateModal(); break;
+    case 'prompt-vote': await respondToPrompt(button.dataset.promptId, button.dataset.optionKey); break;
+    case 'prompt-roll-open': { const p=state.targetedPrompts.find(item=>item.id===button.dataset.promptId); if(!p) throw new Error('Solicitação não encontrada.'); openModal(`<div class="modal-kicker">Mestre Virtual · rolagem solicitada</div><h2>Prepare seu dado D${Number(p.die_sides)}</h2><p class="modal-description">${esc(p.prompt)}</p><div class="notice">Dado: D${Number(p.die_sides)} · Dificuldade: ${Number(p.difficulty)} ou mais. Você tem sucesso ao alcançar ou superar esse resultado.</div>${p.visibility==='secret'?'<p class="prompt-secret-warning">SEGREDO — apenas você deve saber. Não diga em voz alta nem compartilhe com os demais.</p>':''}<div class="modal-actions"><button class="button button-quiet" data-action="close-modal">Cancelar</button><button class="button button-primary" data-action="prompt-roll" data-prompt-id="${p.id}">Rolar D${Number(p.die_sides)}</button></div>`); break; }
+    case 'prompt-roll': await respondToPrompt(button.dataset.promptId); break;
+    case 'check-connection': await checkConnectionFromSettings(); break;
+    case 'delete-account': await deleteOwnAccount(); break;
     case 'session-note': openSessionNoteModal(); break;
     case 'campaign-create-backup': await createCampaignBackup(); break;
     case 'campaign-backups': await openBackupManagerModal(); break;
@@ -1808,7 +2081,7 @@ app.addEventListener('click', async event => {
   if (target.dataset.action === 'auth-login' || target.dataset.action === 'auth-register' || target.dataset.action === 'settings' || target.dataset.action === 'close-modal') {
     await handleAction(target.dataset.action, target); return;
   }
-  if (!state.client && !['settings'].includes(target.dataset.action)) {
+  if (!state.client && !['settings','check-connection'].includes(target.dataset.action)) {
     settingsModal(); showToast('Configure a conexão com o Supabase primeiro.'); return;
   }
   if (state.busy) return;
@@ -1846,7 +2119,7 @@ modalRoot.addEventListener('click', async event => {
     }
     return;
   }
-  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-choice','npc-reopen','npc-master-notes','start-combat','visit-shop','shop-sell','forge-craft','forge-upgrade','campaign-export-backup','campaign-restore-backup'].includes(action)) {
+  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-choice','npc-reopen','npc-master-notes','start-combat','visit-shop','shop-sell','forge-craft','forge-upgrade','campaign-export-backup','campaign-restore-backup','story-vote','story-host-tie','resolve-story-vote','advance-story','start-story','lobby-ready','assign-lobby-character','lobby-start-campaign','prompt-create','prompt-vote','prompt-roll-open','prompt-roll','check-connection','delete-account','session-start','session-pause','session-resume','session-end','session-ready','session-note','campaign-create-backup','campaign-backups','campaign-complete','campaign-reopen'].includes(action)) {
     if (state.busy) return;
     state.busy = true;
     try { await handleAction(action, actionTarget); } catch (error) { console.error(error); showToast(error.message || 'Não foi possível concluir a operação.', 'error'); }
@@ -1861,8 +2134,27 @@ modalRoot.addEventListener('click', async event => {
   else if (action === 'edit-character') { const id = actionTarget.dataset.id; closeModal(); createCharacterModal(id); }
   else if (action === 'roll-check') { const id = actionTarget.dataset.id; const attr = actionTarget.dataset.attribute || 'forca'; closeModal(); await rollCheckModal(id, attr); }
   else if (action === 'dismiss-roll') actionTarget.closest('.dice-overlay')?.remove();
+  else if (action === 'prompt-roll') { if(state.busy) return; state.busy=true; try { await handleAction('prompt-roll', actionTarget); } catch(e){showToast(e.message,'error')} finally {state.busy=false;} }
 });
 modalRoot.addEventListener('change', async event => {
+  if (event.target?.id === 'settings-dice-theme') {
+    localStorage.setItem('bpa.dice.theme.v1', event.target.value);
+    showToast('Tema dos dados salvo neste dispositivo.');
+    return;
+  }
+  if (event.target?.matches('[data-class-art-upload]') && event.target.files?.[0]) {
+    const input = event.target;
+    try { input.disabled = true; await uploadClassArt(input.dataset.classKey, input.dataset.artType, input.files[0]); }
+    catch (error) { console.error(error); showToast(error.message || 'Não foi possível enviar a imagem. Execute a migração v2.1.0 e confira o Storage.', 'error'); }
+    finally { input.disabled = false; input.value = ''; }
+    return;
+  }
+  if (event.target?.id === 'prompt-type') {
+    const voteFields = $('#prompt-vote-fields', modalRoot); const rollFields = $('#prompt-roll-fields', modalRoot);
+    if (voteFields) voteFields.hidden = event.target.value !== 'vote';
+    if (rollFields) rollFields.hidden = event.target.value !== 'roll';
+    return;
+  }
   if(event.target?.id==='backup-import-file' && event.target.files?.[0]) {
     if(state.busy) return;
     state.busy=true;
@@ -1891,6 +2183,7 @@ modalRoot.addEventListener('submit', async event => {
     switch (form.dataset.form) {
       case 'auth': await submitAuth(form); break;
       case 'settings': await saveSettings(form); break;
+      case 'prompt-create': await submitPromptCreate(form); break;
       case 'character': await submitCharacter(form); break;
       case 'roll-check': await submitRollCheck(form); break;
       case 'xp-award': await submitXpAward(form); break;

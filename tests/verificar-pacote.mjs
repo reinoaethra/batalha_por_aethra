@@ -31,7 +31,13 @@ const required = [
   'GUIA-DE-ATUALIZACAO-V2.0.0.md', 'CHECKLIST-PUBLICACAO-V2.0.0.md',
   'NOTAS-DE-LANCAMENTO-V2.0.0.md', 'docs/MISSOES-EXPERIENCIA-NIVEIS-E-RECOMPENSAS-V1.8.0.md',
   'supabase/migration-v1.8.0.sql', 'supabase/migration-v1.9.0.sql', 'GUIA-DE-ATUALIZACAO-V1.9.0.md', 'CHECKLIST-PUBLICACAO-V1.9.0.md', 'NOTAS-DE-LANCAMENTO-V1.9.0.md', 'docs/SESSOES-E-COORDENACAO-V1.9.0.md',
-  'GUIA-DE-ATUALIZACAO-V2.0.0.md', 'CHECKLIST-PUBLICACAO-V2.0.0.md', 'NOTAS-DE-LANCAMENTO-V2.0.0.md', 'docs/CAMPANHA-SALVAMENTO-E-INTEGRACAO-V2.0.0.md'
+  'GUIA-DE-ATUALIZACAO-V2.0.0.md', 'CHECKLIST-PUBLICACAO-V2.0.0.md', 'NOTAS-DE-LANCAMENTO-V2.0.0.md', 'docs/CAMPANHA-SALVAMENTO-E-INTEGRACAO-V2.0.0.md',
+  'supabase/migration-v2.1.0.sql', 'supabase/functions/delete-account/index.ts',
+  'GUIA-DE-ATUALIZACAO-V2.1.0.md', 'CHECKLIST-PUBLICACAO-V2.1.0.md', 'NOTAS-DE-LANCAMENTO-V2.1.0.md',
+  'docs/CLASSES-E-IMAGENS-V2.1.0.md',
+  'docs/prompts/Batalha-por-Aethra-Prompts-IA-Perfis-das-Classes-v2.1.0.pdf',
+  'docs/prompts/Batalha-por-Aethra-Prompts-IA-Miniaturas-3D-das-Classes-v2.1.0.pdf',
+  'tests/v21-onboarding.test.mjs'
 ];
 for (const file of required) await access(join(root, file));
 const app = await readFile(join(root, 'app.js'), 'utf8');
@@ -45,7 +51,7 @@ assert.match(app, /character_rolls/);
 assert.match(app, /data-attribute-change/);
 assert.match(app, /data-character-class/);
 assert.match(app, /mode: result\.mode/);
-assert.match(app, /aethra-dice-3d\.js\?v=2\.0\.0/);
+assert.match(app, /aethra-dice-3d\.js\?v=2\.1\.0/);
 assert.match(app, /bpa_award_xp_v12/);
 assert.match(app, /bpa_unlock_ability_v12/);
 assert.match(app, /bpa_purchase_item_v12/);
@@ -62,9 +68,10 @@ assert.match(migration, /character_rolls_select_own/i);
 assert.match(migration, /character_rolls_insert_own/i);
 assert.match(migration, /create or replace function public\.join_campaign/i);
 assert.match(migration, /duelista.*artifice/s);
-assert.match(readme, /v2\.0\.0/i);
+assert.match(readme, /v2\.1\.0/i);
 assert.match(readme, /biblioteca de livros/i);
-assert.match(html, /v2\.0\.0/);
+assert.match(readme, /biblioteca de livros/i);
+assert.match(html, /v2\.1\.0/);
 assert.doesNotMatch(app + sql + migration, /service_role\s*[:=]/i);
 const stl = (await readdir(join(root, 'assets/dice'))).filter(file => file.endsWith('.stl'));
 assert.equal(stl.length, 4, 'A biblioteca deve conter os quatro modelos STL herdados.');
