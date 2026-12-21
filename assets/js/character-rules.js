@@ -17,52 +17,68 @@ export const ATTRIBUTE_MAX = 15;
 
 export const CLASS_OPTIONS = [
   {
-    id: 'guardiao', name: 'Guardião', role: 'Defensor', portrait: 'hero-forgemaster.webp',
-    desc: 'A linha de frente da companhia. Protege aliados, suporta golpes e mantém os inimigos ocupados.',
-    feature: 'Postura Defensiva', featureDesc: 'Uma vez por cena, reduz em 2 o dano recebido de um ataque.',
+    id: 'guardiao', name: 'Guerreiro', role: 'Combatente · linha de frente', portrait: 'warrior.png', miniature: 'warrior.png',
+    desc: 'Fácil de aprender. Protege a companhia, resiste aos golpes e causa dano consistente com armas.',
+    feature: 'Postura de Combate', featureDesc: 'Uma vez por cena, reduz em 2 o próximo dano recebido.',
     hp: 14, ac: 14, resource: 'Vigor', resourceBase: 4, resourceAttribute: 'forca',
     saves: ['forca', 'constituicao'], skills: ['atletismo', 'intimidacao'],
-    preset: { forca: 14, destreza: 8, constituicao: 14, inteligencia: 8, sabedoria: 8, carisma: 8 }
+    preset: { forca: 14, destreza: 10, constituicao: 12, inteligencia: 8, sabedoria: 8, carisma: 8 }
   },
   {
-    id: 'arcanista', name: 'Arcanista', role: 'Conjurador', portrait: 'hero-arcanist.webp',
-    desc: 'Estudioso das forças arcanas. Resolve mistérios e transforma conhecimento em poder.',
-    feature: 'Pulso Arcano', featureDesc: 'Uma vez por cena, recebe vantagem em um teste de conhecimento mágico.',
+    id: 'paladino', name: 'Paladino', role: 'Defensor sagrado · suporte', portrait: 'paladin.png', miniature: 'paladin.png',
+    desc: 'Um protetor juramentado. Combina resistência, golpes sagrados e proteção de aliados.',
+    feature: 'Juramento Protetor', featureDesc: 'Uma vez por cena, concede proteção extra a si ou a um aliado.',
+    hp: 13, ac: 13, resource: 'Fé', resourceBase: 5, resourceAttribute: 'carisma',
+    saves: ['forca', 'carisma'], skills: ['atletismo', 'medicina', 'persuasao'],
+    preset: { forca: 12, destreza: 8, constituicao: 12, inteligencia: 8, sabedoria: 10, carisma: 10 }
+  },
+  {
+    id: 'arcanista', name: 'Arcano', role: 'Conjurador · magia', portrait: 'arcane.png', miniature: 'arcane.png',
+    desc: 'Manipula energia mágica para atacar, proteger e resolver enigmas.',
+    feature: 'Pulso Arcano', featureDesc: 'Recebe vantagem em um teste de Arcanismo por cena.',
     hp: 10, ac: 10, resource: 'Essência', resourceBase: 6, resourceAttribute: 'inteligencia',
     saves: ['inteligencia', 'sabedoria'], skills: ['arcanismo', 'historia', 'investigacao'],
-    preset: { forca: 8, destreza: 8, constituicao: 8, inteligencia: 14, sabedoria: 14, carisma: 8 }
+    preset: { forca: 8, destreza: 10, constituicao: 8, inteligencia: 15, sabedoria: 11, carisma: 8 }
   },
   {
-    id: 'explorador', name: 'Explorador', role: 'Especialista', portrait: 'hero-navigator.webp',
-    desc: 'Batedor versátil, perito em rastrear, encontrar caminhos e atacar à distância.',
-    feature: 'Olhar Atento', featureDesc: 'Uma vez por cena, recebe vantagem em um teste de percepção ou sobrevivência.',
+    id: 'explorador', name: 'Patrulheiro', role: 'Batedor · distância', portrait: 'ranger.png', miniature: 'ranger.png',
+    desc: 'Especialista em rastrear, perceber perigos e atacar de longe. Ajuda a companhia a encontrar caminhos.',
+    feature: 'Olhar Atento', featureDesc: 'Recebe vantagem em um teste de Percepção ou Sobrevivência por cena.',
     hp: 12, ac: 12, resource: 'Foco', resourceBase: 4, resourceAttribute: 'destreza',
     saves: ['destreza', 'sabedoria'], skills: ['furtividade', 'investigacao', 'percepcao', 'sobrevivencia'],
-    preset: { forca: 8, destreza: 14, constituicao: 10, inteligencia: 8, sabedoria: 12, carisma: 8 }
+    preset: { forca: 10, destreza: 14, constituicao: 10, inteligencia: 8, sabedoria: 10, carisma: 8 }
   },
   {
-    id: 'oraculo', name: 'Oráculo', role: 'Suporte', portrait: 'hero-oracle.webp',
-    desc: 'Guardião de antigos presságios. Sustenta a companhia e percebe aquilo que outros ignoram.',
-    feature: 'Presságio', featureDesc: 'Uma vez por cena, pode repetir um teste de sabedoria recém-realizado.',
-    hp: 11, ac: 11, resource: 'Essência', resourceBase: 6, resourceAttribute: 'sabedoria',
+    id: 'duelista', name: 'Assassino', role: 'Especialista · precisão', portrait: 'assassin.png', miniature: 'assassin.png',
+    desc: 'Age com rapidez, discrição e precisão. Ideal para surpreender inimigos e superar obstáculos.',
+    feature: 'Ataque Oportuno', featureDesc: 'Recebe vantagem em um teste de Destreza ligado a furtividade ou mobilidade por cena.',
+    hp: 11, ac: 12, resource: 'Ímpeto', resourceBase: 4, resourceAttribute: 'destreza',
+    saves: ['destreza', 'inteligencia'], skills: ['acrobacia', 'enganacao', 'furtividade', 'prestidigitacao'],
+    preset: { forca: 15, destreza: 13, constituicao: 8, inteligencia: 8, sabedoria: 8, carisma: 8 }
+  },
+  {
+    id: 'oraculo', name: 'Clérigo', role: 'Curandeiro · suporte', portrait: 'cleric.png', miniature: 'cleric.png',
+    desc: 'Apoia toda a companhia. Pode curar a si mesmo e aliados e, ao desbloquear a habilidade adequada, ressuscitar um aliado caído durante o combate.',
+    feature: 'Prece Restauradora', featureDesc: 'Possui acesso a curas próprias e de aliados; a Ressurreição é desbloqueada em nível avançado.',
+    hp: 12, ac: 11, resource: 'Fé', resourceBase: 6, resourceAttribute: 'sabedoria',
     saves: ['sabedoria', 'carisma'], skills: ['intuicao', 'medicina', 'percepcao', 'persuasao'],
-    preset: { forca: 8, destreza: 8, constituicao: 8, inteligencia: 10, sabedoria: 14, carisma: 12 }
+    preset: { forca: 8, destreza: 8, constituicao: 12, inteligencia: 10, sabedoria: 14, carisma: 8 }
   },
   {
-    id: 'duelista', name: 'Duelista', role: 'Combatente ágil', portrait: 'hero-navigator.webp',
-    desc: 'Especialista em precisão e mobilidade. Procura a abertura perfeita para cada golpe.',
-    feature: 'Ritmo de Combate', featureDesc: 'Uma vez por cena, recebe vantagem em um teste de destreza ligado a combate ou movimento.',
-    hp: 12, ac: 12, resource: 'Ímpeto', resourceBase: 4, resourceAttribute: 'destreza',
-    saves: ['forca', 'destreza'], skills: ['acrobacia', 'atletismo', 'enganacao'],
-    preset: { forca: 12, destreza: 14, constituicao: 10, inteligencia: 8, sabedoria: 8, carisma: 8 }
+    id: 'artifice', name: 'Invocador', role: 'Conjurador · criaturas', portrait: 'summoner.png', miniature: 'summoner.png',
+    desc: 'Chama entidades e criaturas auxiliares para pressionar inimigos e proteger companheiros.',
+    feature: 'Vínculo Invocado', featureDesc: 'Recebe vantagem em um teste de Arcanismo para reconhecer ou controlar uma invocação por cena.',
+    hp: 11, ac: 11, resource: 'Essência', resourceBase: 6, resourceAttribute: 'inteligencia',
+    saves: ['constituicao', 'inteligencia'], skills: ['arcanismo', 'investigacao', 'natureza'],
+    preset: { forca: 8, destreza: 8, constituicao: 10, inteligencia: 14, sabedoria: 12, carisma: 8 }
   },
   {
-    id: 'artifice', name: 'Artífice', role: 'Técnico', portrait: 'hero-forgemaster.webp',
-    desc: 'Artesão de engenhos e relíquias. Combina conhecimento, ferramentas e soluções improvisadas.',
-    feature: 'Ferramenta Preparada', featureDesc: 'Uma vez por cena, recebe vantagem em um teste para desarmar, reparar ou compreender um mecanismo.',
-    hp: 11, ac: 11, resource: 'Engenho', resourceBase: 6, resourceAttribute: 'inteligencia',
-    saves: ['constituicao', 'inteligencia'], skills: ['arcanismo', 'investigacao', 'natureza', 'prestidigitacao'],
-    preset: { forca: 8, destreza: 10, constituicao: 8, inteligencia: 14, sabedoria: 12, carisma: 8 }
+    id: 'druida', name: 'Druida', role: 'Natureza · cura e controle', portrait: 'druid.png', miniature: 'druid.png',
+    desc: 'Canaliza as forças naturais para curar, controlar o terreno e enfraquecer criaturas hostis.',
+    feature: 'Senso da Natureza', featureDesc: 'Recebe vantagem em um teste de Natureza ou Sobrevivência por cena.',
+    hp: 11, ac: 11, resource: 'Essência', resourceBase: 6, resourceAttribute: 'sabedoria',
+    saves: ['sabedoria', 'inteligencia'], skills: ['medicina', 'natureza', 'percepcao', 'sobrevivencia'],
+    preset: { forca: 8, destreza: 10, constituicao: 10, inteligencia: 10, sabedoria: 14, carisma: 8 }
   }
 ];
 
@@ -128,7 +144,7 @@ export function deriveStats(classKey, attributes) {
   const resourceMod = modifier(attributes[characterClass.resourceAttribute]);
   const hpMax = Math.max(1, characterClass.hp + conMod * 2);
   const armorClass = Math.max(characterClass.ac - 1, Math.min(characterClass.ac + 3, characterClass.ac + dexMod));
-  const resourceMax = Math.max(1, characterClass.resourceBase + (['arcanista', 'oraculo', 'artifice'].includes(classKey) ? resourceMod * 2 : resourceMod));
+  const resourceMax = Math.max(1, characterClass.resourceBase + (['arcanista', 'oraculo', 'artifice', 'druida'].includes(classKey) ? resourceMod * 2 : resourceMod));
   return {
     hp_max: hpMax,
     hp_current: hpMax,
