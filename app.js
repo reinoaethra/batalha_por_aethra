@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-// Batalha por Aethra v1.9.0 — gestão de sessões e coordenação da companhia.
+// Batalha por Aethra v2.0.0 — integração da campanha, salvamento e continuidade.
 import { ATTRIBUTE_DEFS, ATTRIBUTE_KEYS, ATTRIBUTE_BUDGET, ATTRIBUTE_MIN, ATTRIBUTE_MAX, CLASS_OPTIONS, ANCESTRIES, SKILLS, PROFICIENCY_BONUS, modifier, formatModifier, validateAttributes, deriveStats, rollD20 } from './assets/js/character-rules.js';
 import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus, questProgressPercent, questStatusLabel, levelMilestoneStatus } from './assets/js/adventure-rules.js';
 import { availableStoryOptions } from './assets/js/narrative-rules.js';
@@ -46,16 +46,18 @@ const state = {
   questStatus: null,
   questError: null,
   sessionStatus: null,
-  sessionError: null
+  sessionError: null,
+  campaignOverview: null,
+  backupList: []
 };
 
 async function loadExplorationAssets() {
   const [mapsResponse, npcsResponse, combatResponse, dialoguesResponse, economyResponse] = await Promise.all([
-    fetch('./assets/exploration/maps.json?v=1.9.0'),
-    fetch('./assets/npcs/catalogo-publico.json?v=1.9.0'),
-    fetch('./assets/combat/catalog-v15.json?v=1.9.0'),
-    fetch('./assets/npcs/dialogos-v16.json?v=1.9.0'),
-    fetch('./assets/economy/shops-v17.json?v=1.9.0')
+    fetch('./assets/exploration/maps.json?v=2.0.0'),
+    fetch('./assets/npcs/catalogo-publico.json?v=2.0.0'),
+    fetch('./assets/combat/catalog-v15.json?v=2.0.0'),
+    fetch('./assets/npcs/dialogos-v16.json?v=2.0.0'),
+    fetch('./assets/economy/shops-v17.json?v=2.0.0')
   ]);
   if (!mapsResponse.ok || !npcsResponse.ok || !combatResponse.ok || !dialoguesResponse.ok || !economyResponse.ok) throw new Error('Não foi possível carregar os catálogos de exploração, NPCs, combate e comércio.');
   const [mapsData, npcsData, combatData, dialoguesData, economyData] = await Promise.all([mapsResponse.json(), npcsResponse.json(), combatResponse.json(), dialoguesResponse.json(), economyResponse.json()]);
@@ -356,7 +358,7 @@ async function characterAdventureModal(characterId, tab = 'abilities') {
       const type = ({ passive:'Passiva', active:'Ativa', spell:'Magia', support:'Suporte' })[item.ability_type] || item.ability_type;
       return `<article class="ability-card ${unlocked ? 'unlocked' : ''}"><div class="ability-card-top"><span class="tag">${type}</span><span class="ability-level">Nível ${item.level_required}</span></div><h3>${esc(item.name)}</h3><p>${esc(item.description)}</p><div class="ability-meta"><span>${item.point_cost ? `${item.point_cost} ponto(s)` : 'Habilidade inicial'}</span><span>${item.resource_cost} ${esc(character.derived_stats?.resource_name || 'recurso')}</span><span>${esc(item.cooldown)}</span></div>${unlocked ? '<span class="ability-unlocked">✓ Desbloqueada</span>' : available ? `<button class="button button-primary button-small" type="button" data-action="unlock-ability" data-id="${characterId}" data-ability="${item.ability_key}">Desbloquear</button>` : `<small class="ability-locked">${Number(character.level)<item.level_required ? `Requer nível ${item.level_required}` : `Requer ${item.point_cost} ponto(s) de talento`}</small>`}</article>`;
     }).join('');
-    body = `<div class="progression-banner"><div><span class="eyebrow">Progressão da classe</span><h3>${esc(className(character.class_key))} · Nível ${xp.level}</h3><p>${formatXp(data.progress.xp_total)} XP acumulados · ${data.progress.talent_points} ponto(s) disponíveis</p></div><strong>${xp.level}/50</strong><div class="xp-track"><span style="width:${xp.progress}%"></span></div><small>${xp.level >= 50 ? 'Você alcançou o nível máximo.' : `${formatXp(xp.xpToNext)} XP para o nível ${xp.level+1}.`}</small></div><div class="adventure-section-title"><div><h3>Marcos de nível</h3><p>Ao alcançar os níveis especiais, resgate uma recompensa adicional uma única vez.</p></div></div><div class="level-milestone-list">${milestoneCards || '<p class="muted-copy">Execute a migração v1.9.0 para liberar os marcos de nível.</p>'}</div><div class="adventure-section-title"><div><h3>Árvore de habilidades</h3><p>Escolha como desenvolver seu estilo de aventura. Habilidades ativas desbloqueadas podem ser usadas nos encontros de combate, respeitando custo de recurso e limite por encontro.</p></div></div><div class="ability-grid">${cards}</div>`;
+    body = `<div class="progression-banner"><div><span class="eyebrow">Progressão da classe</span><h3>${esc(className(character.class_key))} · Nível ${xp.level}</h3><p>${formatXp(data.progress.xp_total)} XP acumulados · ${data.progress.talent_points} ponto(s) disponíveis</p></div><strong>${xp.level}/50</strong><div class="xp-track"><span style="width:${xp.progress}%"></span></div><small>${xp.level >= 50 ? 'Você alcançou o nível máximo.' : `${formatXp(xp.xpToNext)} XP para o nível ${xp.level+1}.`}</small></div><div class="adventure-section-title"><div><h3>Marcos de nível</h3><p>Ao alcançar os níveis especiais, resgate uma recompensa adicional uma única vez.</p></div></div><div class="level-milestone-list">${milestoneCards || '<p class="muted-copy">Execute a migração v2.0.0 para liberar os marcos de nível.</p>'}</div><div class="adventure-section-title"><div><h3>Árvore de habilidades</h3><p>Escolha como desenvolver seu estilo de aventura. Habilidades ativas desbloqueadas podem ser usadas nos encontros de combate, respeitando custo de recurso e limite por encontro.</p></div></div><div class="ability-grid">${cards}</div>`;
   } else {
     const itemMap = new Map(data.itemCatalog.map(item => [item.item_key,item]));
     const rows = data.inventory.map(inv => ({ ...inv, item: itemMap.get(inv.item_key) })).filter(row => row.item);
@@ -886,7 +888,7 @@ async function playExplorationDice(result, title) {
   document.body.append(overlay);
   const resultHtml = `<div class="v426-universal-final"><span>${successLabel}</span><strong>${roll.total}</strong><small>D20 ${roll.natural} · Bônus ${formatModifier(roll.bonus)} · ${esc(roll.skill_key || 'Perícia')} · CD ${roll.dc}</small></div>`;
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.9.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.0.0');
     await diceModule.play(overlay,{dice:[{sides:20,value:Number(roll.natural)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(title||'Investigação'),kicker:`${String(roll.skill_key||'PERÍCIA').toUpperCase()} · ${String(roll.character_name||'AVENTUREIRO').toUpperCase()}`,seed:(Date.now() ^ Number(roll.natural)*997)>>>0,resultHtml});
   } catch (error) {
     console.error('Animação D20 de exploração indisponível:',error);
@@ -953,7 +955,7 @@ function renderQuestPanel() {
   if (!state.activeCampaign || !state.storyStatus?.started) return '';
   const isHost = state.activeCampaign.created_by === state.user?.id;
   if (state.questError) {
-    return `<section class="panel quest-panel"><div class="panel-title"><div><div class="eyebrow">Etapa 1.8 · Progressão</div><h2>Missões e recompensas</h2></div><span class="tag">v1.9.0</span></div><div class="notice error">${esc(state.questError.message || 'Não foi possível carregar as missões.')}<br>Execute <code>supabase/migration-v1.9.0.sql</code> e recarregue a campanha.</div></section>`;
+    return `<section class="panel quest-panel"><div class="panel-title"><div><div class="eyebrow">Etapa 1.8 · Progressão</div><h2>Missões e recompensas</h2></div><span class="tag">v2.0.0</span></div><div class="notice error">${esc(state.questError.message || 'Não foi possível carregar as missões.')}<br>Execute <code>supabase/migration-v2.0.0.sql</code> e recarregue a campanha.</div></section>`;
   }
   if (!state.questStatus?.started) return '';
   const missions = Array.isArray(state.questStatus.missions) ? state.questStatus.missions : [];
@@ -1045,7 +1047,7 @@ function renderSessionPanel() {
   if (!campaign) return '';
   const isHost = campaign.created_by === state.user.id;
   const status = state.sessionStatus || { started:false, members:[], events:[], history:[] };
-  if (state.sessionError) return `<section class="panel session-panel"><div class="eyebrow">Central da sessão · v1.9.0</div><h2>Gestão de sessão indisponível</h2><div class="notice error">${esc(state.sessionError.message || 'Não foi possível carregar a central.')}<br>Execute <code>migration-v1.9.0.sql</code> e atualize a sala.</div></section>`;
+  if (state.sessionError) return `<section class="panel session-panel"><div class="eyebrow">Central da sessão · v2.0.0</div><h2>Gestão de sessão indisponível</h2><div class="notice error">${esc(state.sessionError.message || 'Não foi possível carregar a central.')}<br>Execute <code>migration-v2.0.0.sql</code> e atualize a sala.</div></section>`;
   const session = status.current_session;
   const members = (status.members || []).map(m => `<div class="session-member-row"><div class="session-member-avatar">${m.ready ? '✓' : '·'}</div><div class="session-member-copy"><strong>${esc(m.character_name || 'Aventureiro')}</strong><small>${m.role === 'host' ? 'Anfitrião' : 'Jogador'} · Nv. ${Number(m.level || 1)}</small></div><span class="tag ${m.ready ? 'tag-green' : 'tag-muted'}">${m.ready ? 'Pronto' : m.present ? 'Aguardando' : 'Ausente'}</span></div>`).join('');
   const events = (status.events || []).slice(0,8).map(e => {
@@ -1081,6 +1083,102 @@ async function submitSessionNote(form) {
   state.sessionStatus=result; closeModal(); render(); showToast('Anotação registrada na sessão.');
 }
 
+function renderCampaignControlPanel() {
+  const campaign=state.activeCampaign;
+  if(!campaign) return '';
+  const host=campaign.created_by===state.user.id;
+  const o=state.campaignOverview||{};
+  const status=campaign.status;
+  const map=state.explorationMaps.find(m=>m.key===o.active_map_key)?.name || 'Ainda não iniciado';
+  const systemRows=[
+    ['Mestre Virtual',o.story_started?'Iniciado':'Preparado'],
+    ['Exploração',map],
+    ['Combate',o.combat_status==='active'?'Em combate':o.combat_status==='won'?'Vitória':o.combat_status==='lost'?'Derrota':'Sem combate ativo'],
+    ['Missões',`${Number(o.active_quests||0)} ativa(s) · ${Number(o.completed_quests||0)} concluída(s)`],
+    ['Sessões',String(Number(o.session_count||0))],
+    ['Integrantes',String(Number(o.member_count||state.members.length))]
+  ];
+  return `<section class="panel campaign-control-panel"><div class="campaign-control-head"><div><div class="eyebrow">Continuidade · v2.0.0</div><h2>Central da Campanha</h2><p>Resumo integrado dos módulos e pontos de restauração para preservar a jornada entre sessões e dispositivos.</p></div><span class="tag ${status==='completed'?'tag-green':status==='active'?'tag-green':'tag-muted'}">${status==='completed'?'Concluída':status==='active'?'Ativa':'Pausada / Lobby'}</span></div>
+    <div class="campaign-system-grid">${systemRows.map(([label,value])=>`<div class="campaign-system-cell"><small>${esc(label)}</small><strong>${esc(value)}</strong></div>`).join('')}</div>
+    ${o.latest_backup?`<div class="campaign-last-save"><span><small>ÚLTIMO SALVAMENTO</small><strong>${esc(o.latest_backup.label)}</strong><em>${formatDate(o.latest_backup.created_at)} · ${Math.max(1,Math.round(Number(o.latest_backup.byte_size||0)/1024))} KB</em></span><span class="tag tag-green">Protegido</span></div>`:`<div class="notice">Ainda não existe um ponto de restauração manual. A campanha já é persistida no Supabase; crie uma cópia para poder voltar a este estado futuramente.</div>`}
+    <div class="campaign-control-actions">${host?`<button class="button button-primary" data-action="campaign-create-backup">Criar salvamento agora</button><button class="button button-outline" data-action="campaign-backups">Gerenciar / importar salvamentos</button>${status==='completed'?`<button class="button button-outline" data-action="campaign-reopen">Reabrir campanha</button>`:`<button class="button button-danger" data-action="campaign-complete">Concluir campanha</button>`}`:'<p class="muted-copy">O anfitrião gerencia os pontos de restauração e o encerramento da campanha.</p>'}</div>
+    <small class="campaign-control-footnote">A restauração reverte estado narrativo, mapa, combate, missões, XP, moedas, habilidades, equipamentos e inventário dos personagens que ainda pertencem à companhia. O histórico de auditoria é preservado. A campanha é pausada automaticamente após a restauração.</small>
+  </section>`;
+}
+
+function downloadCampaignJson(snapshot, label='batalha-por-aethra-backup') {
+  const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const anchor=document.createElement('a');
+  anchor.href=url; anchor.download=`${label.replace(/[^a-z0-9_-]+/gi,'-').toLowerCase()}.json`;
+  document.body.append(anchor); anchor.click(); anchor.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+async function createCampaignBackup(label='Salvamento manual') {
+  const {data,error}=await state.client.rpc('bpa_v20_create_backup',{p_campaign_id:state.activeCampaign.id,p_label:label});
+  if(error) throw error;
+  downloadCampaignJson(data.snapshot,`batalha-por-aethra-${state.activeCampaign.code}-backup-${data.id}`);
+  await refreshCampaignOverview(state.activeCampaign.id);
+  render();
+  showToast('Ponto de restauração salvo no Supabase e arquivo JSON exportado.');
+  return data;
+}
+
+async function loadCampaignBackupList() {
+  const {data,error}=await state.client.rpc('bpa_v20_list_backups',{p_campaign_id:state.activeCampaign.id});
+  if(error) throw error;
+  state.backupList=Array.isArray(data)?data:[];
+  return state.backupList;
+}
+
+function renderBackupManagerModal() {
+  const rows=state.backupList.map(b=>`<article class="backup-row"><div><strong>${esc(b.label)}</strong><small>${formatDate(b.created_at)} · ${Math.max(1,Math.round(Number(b.byte_size||0)/1024))} KB</small></div><div class="backup-row-actions"><button class="button button-outline button-small" data-action="campaign-export-backup" data-backup-id="${b.id}">Exportar</button><button class="button button-danger button-small" data-action="campaign-restore-backup" data-backup-id="${b.id}">Restaurar</button></div></article>`).join('');
+  openModal(`<div class="modal-kicker">Central da Campanha</div><h2>Salvamentos e restauração</h2><p class="modal-description">Cada salvamento é armazenado no Supabase e pode ser exportado como JSON. Restaure somente depois de confirmar que escolheu o ponto correto.</p><div class="backup-manager-actions"><form class="backup-create-inline" data-form="backup-create"><input name="label" maxlength="100" placeholder="Nome do salvamento" value="Salvamento manual"><button class="button button-primary" type="submit">Salvar agora</button></form><label class="button button-outline backup-import-label" for="backup-import-file">Importar arquivo JSON</label><input id="backup-import-file" type="file" accept="application/json,.json" hidden></div><div class="backup-list">${rows||'<div class="empty-state">Nenhum salvamento criado ainda.</div>'}</div><div class="notice">Ao restaurar, a campanha será pausada para conferência. Os registros de auditoria anteriores não serão apagados.</div>`,true);
+}
+
+async function openBackupManagerModal() {
+  await loadCampaignBackupList();
+  renderBackupManagerModal();
+}
+
+async function restoreCampaignBackup(backupId) {
+  if(!window.confirm('Restaurar este ponto? O progresso atual da campanha e dos personagens participantes será substituído pelo estado salvo. A operação não pode ser desfeita sem outro backup.')) return;
+  const {data,error}=await state.client.rpc('bpa_v20_restore_backup',{p_campaign_id:state.activeCampaign.id,p_backup_id:backupId});
+  if(error) throw error;
+  closeModal();
+  await fetchCampaignData(state.activeCampaign.id);
+  showToast(`Restauração concluída: ${data.restored_characters} personagem(ns) e ${data.restored_quests} missão(ões). A campanha está pausada.`);
+}
+
+async function exportCampaignBackup(backupId) {
+  const {data,error}=await state.client.rpc('bpa_v20_export_backup',{p_campaign_id:state.activeCampaign.id,p_backup_id:backupId});
+  if(error) throw error;
+  downloadCampaignJson(data,`batalha-por-aethra-${state.activeCampaign.code}-backup-exportado`);
+  showToast('Arquivo JSON exportado.');
+}
+
+async function importCampaignBackup(file) {
+  const raw=await file.text();
+  let snapshot;
+  try { snapshot=JSON.parse(raw); } catch { throw new Error('O arquivo selecionado não contém JSON válido.'); }
+  if(snapshot?.application!=='Batalha por Aethra' || Number(snapshot?.snapshot_version)!==1) throw new Error('Este não é um backup compatível do Batalha por Aethra v2.0.0.');
+  if(snapshot?.campaign_id!==state.activeCampaign.id) throw new Error('O arquivo pertence a outra campanha. Para proteger a companhia, a importação exige o mesmo ID de campanha.');
+  if(!window.confirm('Importar e restaurar este arquivo? O estado atual será substituído. A campanha ficará pausada após a operação.')) return;
+  const {data,error}=await state.client.rpc('bpa_v20_import_backup',{p_campaign_id:state.activeCampaign.id,p_snapshot:snapshot});
+  if(error) throw error;
+  closeModal(); await fetchCampaignData(state.activeCampaign.id);
+  showToast(`Arquivo importado: ${data.restored_characters} personagem(ns) restaurado(s).`);
+}
+
+async function setCampaignCompletion(action) {
+  if(action==='complete' && !window.confirm('Concluir esta campanha? Ela ficará marcada como concluída. Você poderá reabri-la depois.')) return;
+  const rpc=action==='complete'?'bpa_v20_complete_campaign':'bpa_v20_reopen_campaign';
+  const {error}=await state.client.rpc(rpc,{p_campaign_id:state.activeCampaign.id});
+  if(error) throw error;
+  await fetchCampaignData(state.activeCampaign.id);
+  showToast(action==='complete'?'Campanha concluída. O histórico e os salvamentos foram preservados.':'Campanha reaberta e pausada. O anfitrião pode iniciar uma nova sessão.');
+}
+
 function renderLobby() {
   const campaign = state.activeCampaign;
   const isHost = campaign.created_by === state.user.id;
@@ -1095,6 +1193,7 @@ function renderLobby() {
     <div class="dashboard-head"><div><a href="#" class="dice-lab-link" data-action="back-dashboard">← Voltar ao salão</a><div class="eyebrow" style="margin-top:13px">Sala da companhia</div><h1>${esc(campaign.title)}</h1><p>Campanha criada em ${formatDate(campaign.created_at)}.</p></div><div class="dashboard-actions"><button class="button button-outline" data-action="copy-code">Copiar convite</button>${isHost ? `<button class="button button-danger" data-action="delete-campaign">Excluir campanha</button>` : `<button class="button button-quiet" data-action="leave-campaign">Sair da campanha</button>`}</div></div>
     <section class="lobby-banner"><div class="eyebrow">Código de reunião</div><h1>${isHost ? 'Sua companhia está reunida.' : 'Você chegou à companhia.'}</h1><p>${isHost ? 'Compartilhe o código para que seus amigos entrem nesta sala.' : 'Aguarde o anfitrião preparar o início da aventura.'}</p><div class="lobby-meta"><span class="tag ${campaign.status === 'active' ? 'tag-green' : ''}">${campaign.status === 'active' ? 'Sessão aberta' : campaign.status === 'paused' ? 'Sessão pausada' : campaign.status === 'completed' ? 'Concluída' : 'Aguardando início'}</span><span class="tag">${state.members.length}/6 aventureiros</span><span class="tag">${onlineCount} conectado(s) agora</span></div><div class="copy-row" style="margin-top:19px"><div class="code-display">${esc(code)}</div><button class="button button-primary" data-action="copy-code">Copiar código</button></div></section>
     ${renderSessionPanel()}
+    ${renderCampaignControlPanel()}
     <div class="lobby-columns">
       <section class="panel"><div class="panel-title"><div><h2>Integrantes da companhia</h2><small>Personagens registrados nesta campanha</small></div><span class="tag">${state.members.length} / 6</span></div>${memberRows || '<div class="empty-state">Nenhum integrante registrado.</div>'}</section>
       <section class="panel"><div class="panel-title"><div><h2>Estado da campanha</h2><small>Controle do anfitrião</small></div></div>
@@ -1145,6 +1244,7 @@ async function fetchCampaignData(campaignId) {
   await refreshCombatStatus(campaignId);
   await refreshQuestStatus(campaignId);
   await refreshSessionStatus(campaignId);
+  await refreshCampaignOverview(campaignId);
   render();
 }
 
@@ -1171,6 +1271,12 @@ async function refreshSessionStatus(campaignId) {
   const { data, error } = await state.client.rpc('bpa_v19_get_session_status', { p_campaign_id: campaignId });
   if (error) { state.sessionStatus = null; state.sessionError = error; return; }
   state.sessionStatus = data || { started: false, members: [], events: [], history: [] };
+}
+
+async function refreshCampaignOverview(campaignId) {
+  const { data, error } = await state.client.rpc('bpa_v20_get_campaign_overview', { p_campaign_id: campaignId });
+  if (error) { console.error('Resumo integrado da campanha:', error); state.campaignOverview = null; return; }
+  state.campaignOverview = data || null;
 }
 
 async function subscribeCampaign(campaignId) {
@@ -1244,6 +1350,8 @@ async function leaveActiveView() {
   if (state.channel) await state.client.removeChannel(state.channel);
   state.channel = null;
   state.activeCampaign = null;
+  state.campaignOverview = null;
+  state.backupList = [];
   state.storyStatus = null;
   state.storyError = null;
   state.explorationStatus = null;
@@ -1389,7 +1497,7 @@ async function submitRollCheck(form) {
   overlay.setAttribute('aria-label', `Resultado de teste: ${naturalLabel}`);
   document.body.append(overlay);
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=1.9.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.0.0');
     await diceModule.play(overlay, {
       dice: result.rolls.map(value => ({ sides: 20, value })),
       theme: String(data.get('theme') || 'ixalan'),
@@ -1643,6 +1751,12 @@ async function handleAction(action, button) {
     case 'session-end': { if(!window.confirm('Encerrar esta sessão? A campanha continuará salva e poderá receber uma nova sessão.')) break; const {data,error}=await state.client.rpc('bpa_v19_control_session',{p_campaign_id:state.activeCampaign.id,p_action:'end',p_summary:''}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão encerrada. A campanha permanece salva.'); break; }
     case 'session-ready': { const {data,error}=await state.client.rpc('bpa_v19_set_ready',{p_campaign_id:state.activeCampaign.id,p_ready:button.dataset.ready==='true'}); if(error) throw error; state.sessionStatus=data; render(); showToast(button.dataset.ready==='true'?'Prontidão registrada.':'Prontidão removida.'); break; }
     case 'session-note': openSessionNoteModal(); break;
+    case 'campaign-create-backup': await createCampaignBackup(); break;
+    case 'campaign-backups': await openBackupManagerModal(); break;
+    case 'campaign-export-backup': await exportCampaignBackup(button.dataset.backupId); break;
+    case 'campaign-restore-backup': await restoreCampaignBackup(button.dataset.backupId); break;
+    case 'campaign-complete': await setCampaignCompletion('complete'); break;
+    case 'campaign-reopen': await setCampaignCompletion('reopen'); break;
     case 'start-story': await runStoryAction('bpa_start_story_v13', { p_campaign_id: state.activeCampaign.id }, 'Mestre Virtual iniciado.'); break;
     case 'story-vote': { const outcome = await runStoryAction('bpa_vote_story_option_v13', { p_campaign_id: state.activeCampaign.id, p_option_key: button.dataset.optionKey }, null); showToast(outcome.status === 'auto_resolved' ? 'Todos votaram. O Mestre Virtual aplicou a opção mais votada.' : outcome.status === 'tie_break' ? 'Empate! Uma nova votação foi aberta.' : outcome.status === 'host_tiebreak' ? 'O empate persistiu. O anfitrião fará a decisão final.' : 'Seu voto foi registrado.'); break; }
     case 'resolve-story-vote': { const outcome = await runStoryAction('bpa_resolve_story_vote_v13', { p_campaign_id: state.activeCampaign.id }, null); showToast(outcome.status === 'resolved' ? 'A escolha mais votada foi aplicada.' : outcome.status === 'tie_break' ? 'Empate! Uma nova votação foi aberta.' : 'Empate persistente. O anfitrião decidirá.'); break; }
@@ -1681,7 +1795,7 @@ async function handleAction(action, button) {
       if (state.channel) await state.client.removeChannel(state.channel);
       state.channel = null;
       await state.client.auth.signOut();
-      state.session = null; state.user = null; state.characters = []; state.campaigns = []; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null; state.combatStatus = null; state.combatError = null; state.questStatus = null; state.questError = null;
+      state.session = null; state.user = null; state.characters = []; state.campaigns = []; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null; state.combatStatus = null; state.combatError = null; state.questStatus = null; state.questError = null; state.sessionStatus=null; state.sessionError=null; state.campaignOverview=null; state.backupList=[];
       setConnection(false, 'Desconectado'); render(); showToast('Sessão encerrada.');
       break;
   }
@@ -1732,7 +1846,7 @@ modalRoot.addEventListener('click', async event => {
     }
     return;
   }
-  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-choice','npc-reopen','npc-master-notes','start-combat','visit-shop','shop-sell','forge-craft','forge-upgrade'].includes(action)) {
+  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-choice','npc-reopen','npc-master-notes','start-combat','visit-shop','shop-sell','forge-craft','forge-upgrade','campaign-export-backup','campaign-restore-backup'].includes(action)) {
     if (state.busy) return;
     state.busy = true;
     try { await handleAction(action, actionTarget); } catch (error) { console.error(error); showToast(error.message || 'Não foi possível concluir a operação.', 'error'); }
@@ -1748,7 +1862,15 @@ modalRoot.addEventListener('click', async event => {
   else if (action === 'roll-check') { const id = actionTarget.dataset.id; const attr = actionTarget.dataset.attribute || 'forca'; closeModal(); await rollCheckModal(id, attr); }
   else if (action === 'dismiss-roll') actionTarget.closest('.dice-overlay')?.remove();
 });
-modalRoot.addEventListener('change', event => {
+modalRoot.addEventListener('change', async event => {
+  if(event.target?.id==='backup-import-file' && event.target.files?.[0]) {
+    if(state.busy) return;
+    state.busy=true;
+    try { await importCampaignBackup(event.target.files[0]); }
+    catch(error) { console.error(error); showToast(error.message||'Não foi possível importar o salvamento.','error'); }
+    finally { state.busy=false; event.target.value=''; }
+    return;
+  }
   if (event.target?.id !== 'roll-attribute' || !state.rollDraft) return;
   const skillSelect = $('#roll-skill', modalRoot);
   const classInfo = CLASS_OPTIONS.find(item => item.id === state.rollDraft.classKey) || CLASS_OPTIONS[0];
@@ -1777,6 +1899,7 @@ modalRoot.addEventListener('submit', async event => {
       case 'create-campaign': await submitCreateCampaign(form); break;
       case 'join-campaign': await submitJoinCampaign(form); break;
       case 'session-note': await submitSessionNote(form); break;
+      case 'backup-create': { const data=new FormData(form); await createCampaignBackup(String(data.get('label')||'Salvamento manual')); await openBackupManagerModal(); break; }
     }
   } catch (error) { console.error(error); showToast(error.message || 'Não foi possível concluir a operação.', 'error'); }
   finally { state.busy = false; }

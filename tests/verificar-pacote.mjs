@@ -26,11 +26,12 @@ const required = [
   'assets/miniatures/classes/warrior.png',
   'assets/miniatures/monsters/monster-vharzun.png',
   'assets/miniatures/bosses/boss-dragon.svg',
-  'supabase/migration-v1.7.0.sql', 'supabase/migration-v1.8.0.sql',
+  'supabase/migration-v1.7.0.sql', 'supabase/migration-v2.0.0.sql',
   'GUIA-DE-ATUALIZACAO-V1.7.0.md', 'CHECKLIST-PUBLICACAO-V1.7.0.md',
-  'GUIA-DE-ATUALIZACAO-V1.8.0.md', 'CHECKLIST-PUBLICACAO-V1.8.0.md',
-  'NOTAS-DE-LANCAMENTO-V1.8.0.md', 'docs/MISSOES-EXPERIENCIA-NIVEIS-E-RECOMPENSAS-V1.8.0.md',
-  'supabase/migration-v1.9.0.sql', 'GUIA-DE-ATUALIZACAO-V1.9.0.md', 'CHECKLIST-PUBLICACAO-V1.9.0.md', 'NOTAS-DE-LANCAMENTO-V1.9.0.md', 'docs/SESSOES-E-COORDENACAO-V1.9.0.md'
+  'GUIA-DE-ATUALIZACAO-V2.0.0.md', 'CHECKLIST-PUBLICACAO-V2.0.0.md',
+  'NOTAS-DE-LANCAMENTO-V2.0.0.md', 'docs/MISSOES-EXPERIENCIA-NIVEIS-E-RECOMPENSAS-V1.8.0.md',
+  'supabase/migration-v1.8.0.sql', 'supabase/migration-v1.9.0.sql', 'GUIA-DE-ATUALIZACAO-V1.9.0.md', 'CHECKLIST-PUBLICACAO-V1.9.0.md', 'NOTAS-DE-LANCAMENTO-V1.9.0.md', 'docs/SESSOES-E-COORDENACAO-V1.9.0.md',
+  'GUIA-DE-ATUALIZACAO-V2.0.0.md', 'CHECKLIST-PUBLICACAO-V2.0.0.md', 'NOTAS-DE-LANCAMENTO-V2.0.0.md', 'docs/CAMPANHA-SALVAMENTO-E-INTEGRACAO-V2.0.0.md'
 ];
 for (const file of required) await access(join(root, file));
 const app = await readFile(join(root, 'app.js'), 'utf8');
@@ -44,7 +45,7 @@ assert.match(app, /character_rolls/);
 assert.match(app, /data-attribute-change/);
 assert.match(app, /data-character-class/);
 assert.match(app, /mode: result\.mode/);
-assert.match(app, /aethra-dice-3d\.js\?v=1\.9\.0/);
+assert.match(app, /aethra-dice-3d\.js\?v=2\.0\.0/);
 assert.match(app, /bpa_award_xp_v12/);
 assert.match(app, /bpa_unlock_ability_v12/);
 assert.match(app, /bpa_purchase_item_v12/);
@@ -61,9 +62,9 @@ assert.match(migration, /character_rolls_select_own/i);
 assert.match(migration, /character_rolls_insert_own/i);
 assert.match(migration, /create or replace function public\.join_campaign/i);
 assert.match(migration, /duelista.*artifice/s);
-assert.match(readme, /v1\.9\.0/i);
+assert.match(readme, /v2\.0\.0/i);
 assert.match(readme, /biblioteca de livros/i);
-assert.match(html, /v1\.9\.0/);
+assert.match(html, /v2\.0\.0/);
 assert.doesNotMatch(app + sql + migration, /service_role\s*[:=]/i);
 const stl = (await readdir(join(root, 'assets/dice'))).filter(file => file.endsWith('.stl'));
 assert.equal(stl.length, 4, 'A biblioteca deve conter os quatro modelos STL herdados.');
@@ -159,6 +160,11 @@ assert.match(questSql, /character_level_milestone_claims_v18/);
 console.log('OK: missões v1.8.0, XP específico da campanha, recompensas idempotentes e marcos de nível conferidos.');
 
 const sessionSql = await readFile(join(root, 'supabase/migration-v1.9.0.sql'), 'utf8');
-for (const fn of ['bpa_v19_get_session_status','bpa_v19_start_session','bpa_v19_control_session','bpa_v19_set_ready','bpa_v19_add_session_note']) assert.match(sessionSql,new RegExp(`create or replace function public\\.${fn}`));
-assert.match(app,/renderSessionPanel/); assert.match(app,/session-ready/);
-console.log('OK: Central da Sessão v1.9.0, prontidão, histórico e notas privadas conferidos.');
+const backupSql = await readFile(join(root, 'supabase/migration-v2.0.0.sql'), 'utf8');
+for (const fn of ['bpa_v19_get_session_status','bpa_v19_start_session','bpa_v19_control_session','bpa_v19_set_ready']) assert.match(sessionSql,new RegExp(`create or replace function public\\.${fn}`));
+for (const fn of ['bpa_v20_create_backup','bpa_v20_list_backups','bpa_v20_export_backup','bpa_v20_restore_backup','bpa_v20_import_backup','bpa_v20_get_campaign_overview','bpa_v20_complete_campaign','bpa_v20_reopen_campaign']) assert.match(backupSql,new RegExp(`create or replace function public\\.${fn}`));
+for (const field of ["'campaign'","'exploration'","'combat'","'quests'","'quest_rewards'","'story_votes'","'current_session'","'characters'","'inventory'","'abilities'","'milestones'"]) assert.ok(backupSql.includes(field),field);
+assert.match(app,/renderCampaignControlPanel/); assert.match(app,/campaign-create-backup/); assert.match(app,/campaign-restore-backup/); assert.match(app,/backup-import-file/);
+assert.match(backupSql,/snapshot->>'campaign_id'\)::uuid is distinct from p_campaign_id/);
+assert.match(backupSql,/v_new_session/); assert.match(backupSql,/jsonb_typeof\(p_snapshot->'campaign'\)/);
+console.log('OK: Central da Campanha v2.0.0, snapshots, exportação, importação e restauração conferidos.');

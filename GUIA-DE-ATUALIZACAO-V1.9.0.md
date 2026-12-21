@@ -10,5 +10,3 @@ Pré-requisito: site e Supabase atualizados até v1.8.0.
 6. Abra uma campanha. O anfitrião inicia a sessão; jogadores testam o botão **Estou pronto**; anfitrião testa anotações pública/privada, pausa, retomada e encerramento.
 
 Não execute novamente migrações anteriores. A v1.9.0 não altera XP, inventário, personagens nem catálogos das versões anteriores.
-
-A migração tenta adicionar as três tabelas de sessão à publicação `supabase_realtime`. Confira em Database → Publications → `supabase_realtime` se `bpa_campaign_sessions_v19`, `bpa_campaign_session_members_v19` e `bpa_campaign_session_events_v19` estão habilitadas. Se a publicação não existir no projeto, crie/habilite a publicação padrão antes de testar a sincronização entre dispositivos.
