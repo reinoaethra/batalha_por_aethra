@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-// Batalha por Aethra v2.1.1 — miniaturas oficiais das oito classes integradas ao combate.
+// Batalha por Aethra v2.2.0 — navegação pública, fluxo guiado e Mestre Virtual contextual.
 import { ATTRIBUTE_DEFS, ATTRIBUTE_KEYS, ATTRIBUTE_BUDGET, ATTRIBUTE_MIN, ATTRIBUTE_MAX, CLASS_OPTIONS, ANCESTRIES, SKILLS, PROFICIENCY_BONUS, modifier, formatModifier, validateAttributes, deriveStats, rollD20 } from './assets/js/character-rules.js';
 import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus, questProgressPercent, questStatusLabel, levelMilestoneStatus } from './assets/js/adventure-rules.js';
 import { availableStoryOptions } from './assets/js/narrative-rules.js';
@@ -54,16 +54,27 @@ const state = {
   classArt: {},
   classArtOwner: null,
   lastStoryPopupKey: null,
+  storySegmentStatus: null,
+  tieBreakStatus: null,
+  mapProposalStatus: null,
+  lastMapPopupKey: null,
+  lastCombatModalKey: null,
+  combatHelpRequests: [],
+  combatHelpError: null,
+  lastCombatHelpPopupKey: null,
+  skipNextCombatHelpPopup: false,
+  lastTargetedPopupKey: null,
+  page: 'home',
   promptError: null
 };
 
 async function loadExplorationAssets() {
   const [mapsResponse, npcsResponse, combatResponse, dialoguesResponse, economyResponse] = await Promise.all([
-    fetch('./assets/exploration/maps.json?v=2.1.1'),
-    fetch('./assets/npcs/catalogo-publico.json?v=2.1.1'),
-    fetch('./assets/combat/catalog-v15.json?v=2.1.1'),
-    fetch('./assets/npcs/dialogos-v16.json?v=2.1.1'),
-    fetch('./assets/economy/shops-v17.json?v=2.1.1')
+    fetch('./assets/exploration/maps.json?v=2.2.0'),
+    fetch('./assets/npcs/catalogo-publico.json?v=2.2.0'),
+    fetch('./assets/combat/catalog-v15.json?v=2.2.0'),
+    fetch('./assets/npcs/dialogos-v16.json?v=2.2.0'),
+    fetch('./assets/economy/shops-v17.json?v=2.2.0')
   ]);
   if (!mapsResponse.ok || !npcsResponse.ok || !combatResponse.ok || !dialoguesResponse.ok || !economyResponse.ok) throw new Error('Não foi possível carregar os catálogos de exploração, NPCs, combate e comércio.');
   const [mapsData, npcsData, combatData, dialoguesData, economyData] = await Promise.all([mapsResponse.json(), npcsResponse.json(), combatResponse.json(), dialoguesResponse.json(), economyResponse.json()]);
@@ -157,7 +168,7 @@ function openModal(content, wide = false) {
   first?.focus({ preventScroll: true });
 }
 function closeModal() {
-  modalRoot.classList.remove('open');
+  modalRoot.classList.remove('open','combat-open');
   modalRoot.innerHTML = '';
   document.body.style.overflow = '';
 }
@@ -199,14 +210,14 @@ function settingsModal() {
         <div class="settings-inline-actions"><button class="button button-outline button-small" type="button" data-action="check-connection">Testar conexão</button><button class="button button-primary button-small" type="submit">Salvar / reconectar</button></div>
       </form>
     </div>
-    <div class="settings-section"><div class="settings-section-heading"><h3>2. Aparência dos dados</h3><small>O tema escolhido é particular desta conta neste dispositivo.</small></div>
+    <div class="settings-section"><div class="settings-section-heading"><h3>2. Dados</h3><small>O tema escolhido é particular desta conta neste dispositivo.</small></div>
       <div class="field"><label for="settings-dice-theme">TEMA DOS DADOS</label><select id="settings-dice-theme">${themeOptions.map(([id,label]) => `<option value="${id}" ${theme === id ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
     </div>
-    <div class="settings-section"><div class="settings-section-heading"><h3>3. Imagens das classes</h3><small>Envie um retrato e uma miniatura para cada classe. A coleção do anfitrião é compartilhada com a companhia.</small></div>
+    <details class="settings-section settings-class-art"><summary>Imagens personalizadas das classes</summary><div class="settings-section-heading"><h3>Imagens das classes</h3><small>Opção avançada para enviar artes próprias.</small></div>
       <div class="notice">As oito imagens oficiais desta atualização já acompanham o jogo. Por padrão, elas são exibidas para todos os jogadores. Você pode ativar as imagens personalizadas enviadas ao Supabase e, se desejar, substituir um retrato ou uma miniatura com PNG, JPG ou WebP (até 4 MB).</div><label class="class-art-custom-toggle"><input id="settings-class-art-use-custom" type="checkbox" ${useCustomClassArt ? 'checked' : ''}> Usar imagens personalizadas salvas no Supabase em vez das imagens oficiais</label><p class="field-hint"><a href="./docs/prompts/Batalha-por-Aethra-Prompts-IA-Perfis-das-Classes-v2.1.0.pdf" target="_blank" rel="noopener">PDF: prompts para retratos</a> · <a href="./docs/prompts/Batalha-por-Aethra-Prompts-IA-Miniaturas-3D-das-Classes-v2.1.0.pdf" target="_blank" rel="noopener">PDF: prompts para miniaturas de corpo inteiro</a></p>
       <div class="class-art-manager">${artRows}</div>
-    </div>
-    <div class="settings-section settings-danger-section"><div class="settings-section-heading"><h3>4. Excluir conta</h3><small>Remove sua conta e os dados vinculados.</small></div>
+    </div></details>
+    <div class="settings-section settings-danger-section"><div class="settings-section-heading"><h3>3. Conta</h3><small>Remove sua conta e os dados vinculados.</small></div>
       <p class="modal-description">A exclusão remove seus personagens, sua participação nas campanhas e as campanhas que você criou. Esta ação não pode ser desfeita.</p>
       <button class="button button-danger" type="button" data-action="delete-account">Excluir minha conta</button>
       <small class="field-hint">Requer a função segura <code>delete-account</code> publicada em Supabase → Edge Functions. O pacote inclui seu código e o passo a passo.</small>
@@ -229,7 +240,7 @@ function createCharacterModal(characterId = null) {
   openModal(`
     <div class="modal-kicker">Registro de aventureiro · ${existing ? 'Editar ficha' : 'Nova ficha'}</div>
     <h2>${existing ? 'Reescrever sua lenda' : 'Criar personagem'}</h2>
-    <p class="modal-description">Nunca jogou RPG? Sem problema. Escolha uma classe e a plataforma já prepara uma distribuição de atributos recomendada. Você pode manter essa sugestão e criar a ficha; ajustar os atributos é opcional. A classe só pode ser alterada no nível 1, antes de ganhar XP e de entrar em uma campanha.</p>
+    <p class="modal-description">Nunca jogou RPG? Sem problema. Escolha uma classe e a plataforma já prepara uma distribuição de atributos recomendada. Você pode manter essa sugestão e criar a ficha; ajustar os atributos é opcional. Você pode editar a ficha enquanto a campanha estiver na sala de espera. Depois do início, os dados ficam protegidos para não alterar a aventura.</p>
     <form id="character-form" data-form="character" class="form-stack character-builder">
       <input type="hidden" name="character_id" value="${esc(existing?.id || '')}">
       <input type="hidden" name="class_key" id="character-class-key" value="${esc(selectedClass.id)}">
@@ -637,13 +648,12 @@ function createCampaignModal() {
   openModal(`
     <div class="modal-kicker">Formar uma companhia</div>
     <h2>Criar campanha</h2>
-    <p class="modal-description">Você será o anfitrião e a autoridade da sessão. Todos poderão criar ou vincular suas fichas na sala de espera antes do início.</p>
+    <p class="modal-description">Você será o anfitrião. A campanha começa em uma sala de espera para que todos criem ou escolham seus personagens antes da aventura.</p>
     <form id="campaign-form" data-form="create-campaign" class="form-stack">
-      <div class="field"><label for="campaign-title">NOME DA CAMPANHA</label><input id="campaign-title" name="title" maxlength="48" required placeholder="Ex.: Ecos da Coroa Partida"></div>
-      <div class="field"><label for="host-character">SEU PERSONAGEM (OPCIONAL)</label><select id="host-character" name="character_id"><option value="">Criar ficha na sala de espera</option>${state.characters.map(c => `<option value="${c.id}">${esc(c.name)} · ${esc(className(c.class_key))} · Nv. ${c.level}</option>`).join('')}</select></div>
-      <div class="notice">A campanha ficará na sala de espera. Você e os demais jogadores poderão criar fichas e marcar Pronto antes do início.</div>
+      <div class="field"><label for="campaign-title">NOME DA COMPANHIA</label><input id="campaign-title" name="title" maxlength="48" required placeholder="Ex.: Companhia da Aurora"></div>
+      <div class="notice">Você também poderá criar sua ficha na sala de espera. O capítulo e a história serão apresentados pelo Mestre Virtual depois que todos estiverem prontos.</div>
       <div id="campaign-feedback"></div>
-      <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Criar campanha</button></div>
+      <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Criar companhia</button></div>
     </form>
   `);
 }
@@ -651,47 +661,56 @@ function joinCampaignModal() {
   openModal(`
     <div class="modal-kicker">Reunir-se à companhia</div>
     <h2>Entrar em uma campanha</h2>
-    <p class="modal-description">Digite o código compartilhado pelo anfitrião. Você pode entrar primeiro na sala de espera e criar sua ficha lá.</p>
+    <p class="modal-description">Digite o código compartilhado pelo anfitrião. Você entrará na sala de espera e poderá criar sua ficha lá.</p>
     <form id="join-form" data-form="join-campaign" class="form-stack">
       <div class="field"><label for="invite-code">CÓDIGO DE CONVITE</label><input id="invite-code" name="code" required maxlength="20" placeholder="BPA-XXXXXXXX" autocapitalize="characters"></div>
-      <div class="field"><label for="join-character">PERSONAGEM (OPCIONAL)</label><select id="join-character" name="character_id"><option value="">Entrar sem personagem e criar na sala</option>${state.characters.map(c => `<option value="${c.id}">${esc(c.name)} · ${esc(className(c.class_key))} · Nv. ${c.level}</option>`).join('')}</select></div>
-      <div class="notice">Para começar a campanha, todos precisam ter uma ficha vinculada e marcar Pronto na sala de espera.</div>
+      <div class="notice">Na sala de espera, você poderá criar, editar ou escolher um personagem antes de marcar Pronto.</div>
       <div id="join-feedback"></div>
       <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Entrar na sala de espera</button></div>
     </form>
   `);
 }
+
 function renderLanding() {
-  topAccount.textContent = 'Entrar';
-  topAccount.dataset.action = 'auth-login';
   app.innerHTML = `
-    <section class="hero">
+    <section class="hero hero-v22">
       <div class="hero-ornament" aria-hidden="true"><span>✦</span></div>
       <div class="hero-copy">
         <div class="eyebrow">RPG cooperativo · Mestre Virtual</div>
-        <h1>A lenda de Aethra<br><em>começa com vocês.</em></h1>
-        <p class="hero-description">Reúna sua companhia, tome decisões em conjunto e atravesse um mundo de fantasia no qual a própria plataforma conduz a aventura. Nenhum mestre humano é necessário.</p>
-        <div class="hero-actions"><button class="button button-primary" data-action="auth-register">Criar minha conta</button><button class="button button-outline" data-action="auth-login">Já tenho uma conta</button></div>
-        <p class="hero-footnote">✦ Personagens e campanhas salvos entre dispositivos · Salas cooperativas · Publicação pelo GitHub Pages</p>
+        <h1>Batalha por Aethra<br><em>Uma companhia. Um destino.</em></h1>
+        <p class="hero-description">Reúna seus amigos, crie seus personagens e descubra um mundo de fantasia. O Mestre Virtual apresenta a história, organiza as decisões e conduz os desafios para que todos possam jogar, mesmo sem experiência anterior em RPG.</p>
+        <div class="hero-actions"><button class="button button-primary" data-action="auth-register">Cadastre-se</button><button class="button button-outline" data-action="auth-login">Entrar na plataforma</button><button class="button button-quiet" data-action="open-campaign-options">Acessar campanha</button></div>
+        <p class="hero-footnote">✦ Salas cooperativas · Personagens salvos · História conduzida pela plataforma</p>
       </div>
     </section>
-    <section class="feature-grid" aria-label="Recursos da plataforma">
-      <article class="feature-card"><div class="feature-icon">♜</div><h3>Uma companhia, muitas escolhas</h3><p>Os jogadores participam das decisões e ajudam a determinar o rumo da narrativa por votação.</p></article>
-      <article class="feature-card"><div class="feature-icon">✧</div><h3>Mestre Virtual</h3><p>A plataforma apresenta cenas, NPCs, desafios e acontecimentos conforme o estado da campanha.</p></article>
-      <article class="feature-card"><div class="feature-icon">⚔</div><h3>Combates táticos</h3><p>Encontros com turnos, dados, miniaturas e comportamentos próprios para cada criatura.</p></article>
+    <section class="lore-panel"><div class="eyebrow">A história de Aethra</div><h2>Um mundo à espera de novos heróis</h2><p>Há eras, uma guerra entre forças divinas e criaturas ancestrais mudou o destino dos reinos. A deusa que protegia Aethra foi capturada por um dragão antigo, e seu chamado atravessou fronteiras e gerações. Agora, aventureiros de diferentes origens são reunidos para investigar os sinais de uma ameaça que volta a despertar.</p><p>Suas escolhas determinarão quais aliados encontrarão, quais segredos descobrirão e que caminhos permanecerão abertos.</p></section>
+    <section class="feature-grid" aria-label="Como funciona o jogo">
+      <article class="feature-card"><div class="feature-icon">♜</div><h3>Crie sua companhia</h3><p>Entre por um código, prepare seu personagem e marque Pronto na sala de espera.</p></article>
+      <article class="feature-card"><div class="feature-icon">✧</div><h3>O Mestre Virtual conduz</h3><p>A história aparece em etapas simples, com votações, rolagens e consequências compartilhadas.</p></article>
+      <article class="feature-card"><div class="feature-icon">⚔</div><h3>Explore e enfrente desafios</h3><p>Converse com NPCs, descubra pistas, visite lojas e participe de combates por turnos.</p></article>
     </section>
-    <div class="section-heading"><div><h2>O primeiro passo da jornada</h2><p>Crie sua conta, reúna a companhia e deixe o Mestre Virtual conduzir a aventura.</p></div><span class="tag">Versão 2.1.1 · Mestre Virtual</span></div>
-    <div class="notice">Para começar, basta criar uma campanha e compartilhar o código. Cada jogador cria uma ficha simples na sala de espera, escolhe uma classe e marca Pronto. Quando todos estiverem preparados, o anfitrião inicia a aventura. O Mestre Virtual apresenta a história, organiza decisões, desafios, exploração, NPCs e combates.</div>
+    <section class="home-next-step"><div><div class="eyebrow">Comece sua aventura</div><h2>Você não precisa conhecer RPG para jogar.</h2><p>A plataforma explica cada etapa e informa quando votar, conversar ou rolar um dado.</p></div><button class="button button-primary" data-action="open-campaign-options">Ir para Campanha</button></section>
   `;
 }
+
+function renderLibrary() {
+  const books = [
+    ['book-open','Bestiário','Criaturas, monstros e chefes de Aethra.'],
+    ['users','NPCs','Personagens, histórias e relações do mundo.'],
+    ['shield','Classes','Habilidades, atributos e caminhos dos aventureiros.'],
+    ['castle','Reinos','Territórios, cidades e regiões de Aethra.'],
+    ['sparkles','Raças','Ancestralidades e povos do mundo.'],
+    ['scroll-text','Plataforma','Como criar personagens, campanhas e jogar.']
+  ];
+  app.innerHTML = `<section class="page-heading"><div class="eyebrow">Biblioteca de Aethra</div><h1>Conhecimento para a companhia</h1><p>Os livros digitais serão disponibilizados em PDF. Esta biblioteca será ampliada à medida que os volumes forem preparados.</p></section><section class="library-grid">${books.map(([icon,title,description])=>`<article class="library-card"><div class="library-icon">${title==='Bestiário'?'♜':title==='NPCs'?'♙':title==='Classes'?'⚔':title==='Reinos'?'♜':title==='Raças'?'✧':'▤'}</div><div><h2>${title}</h2><p>${description}</p><span class="tag tag-muted">Em preparação</span></div></article>`).join('')}</section><div class="notice">Os livros ainda não estão disponíveis para leitura. Nenhum link de PDF será mostrado até que o respectivo material esteja pronto.</div>`;
+}
+
 function renderDashboard() {
-  topAccount.textContent = 'Sair';
-  topAccount.dataset.action = 'sign-out';
   const campaigns = state.campaigns.map(item => item.campaign).filter(Boolean);
   const uniqueCampaigns = [...new Map(campaigns.map(c => [c.id, c])).values()];
   app.innerHTML = `
     <div class="dashboard-head">
-      <div><div class="eyebrow">Salão da companhia</div><h1>Bem-vindo, ${esc(getDisplayName())}.</h1><p>Prepare seus aventureiros ou reúna-se a uma campanha existente.</p></div>
+      <div><div class="eyebrow">Campanha</div><h1>Bem-vindo, ${esc(getDisplayName())}.</h1><p>Crie uma companhia ou entre em uma usando o código de convite.</p></div>
       <div class="dashboard-actions"><button class="button button-primary" data-action="create-campaign">＋ Criar campanha</button><button class="button button-outline" data-action="join-campaign">Entrar com código</button></div>
     </div>
     <div class="stats-row">
@@ -701,15 +720,15 @@ function renderDashboard() {
     </div>
     <div class="dashboard-grid">
       <section class="panel">
-        <div class="panel-title"><div><h2>Minhas campanhas</h2><small>Salas e jornadas</small></div><span class="tag">${uniqueCampaigns.length} registrada(s)</span></div>
+        <div class="panel-title"><div><h2>Minhas companhias</h2><small>Campanhas das quais você participa</small></div><span class="tag">${uniqueCampaigns.length} registrada(s)</span></div>
         ${uniqueCampaigns.length ? `<div class="card-list">${uniqueCampaigns.map(c => {
           const membership = state.campaigns.find(x => x.campaign_id === c.id);
-          return `<article class="list-card"><div class="feature-icon">⚑</div><div class="list-card-main"><strong>${esc(c.title)}</strong><span>${membership?.role === 'host' ? 'Anfitrião' : 'Jogador'} · ${esc(c.code)} · ${formatDate(c.created_at)}</span></div><span class="tag ${c.status === 'active' ? 'tag-green' : 'tag-muted'}">${c.status === 'active' ? 'Ativa' : 'Sala aberta'}</span><div class="list-card-actions"><button class="button button-outline button-small" data-action="open-campaign" data-id="${c.id}">Abrir sala</button></div></article>`;
+          return `<article class="list-card"><div class="feature-icon">⚑</div><div class="list-card-main"><strong>${esc(c.title)}</strong><span>${membership?.role === 'host' ? 'Anfitrião' : 'Integrante'} · ${esc(c.code)} · ${formatDate(c.created_at)}</span></div><span class="tag ${c.status === 'active' ? 'tag-green' : 'tag-muted'}">${c.status === 'active' ? 'Ativa' : 'Sala aberta'}</span><div class="list-card-actions"><button class="button button-outline button-small" data-action="open-campaign" data-id="${c.id}">Abrir companhia</button></div></article>`;
         }).join('')}</div>` : `<div class="empty-state"><div class="empty-icon">⚑</div><h3>Nenhuma campanha ainda</h3><p>Crie uma sala e convide seus amigos ou entre usando um código de convite.</p><button class="button button-primary button-small" data-action="create-campaign">Criar primeira campanha</button></div>`}
       </section>
       <section class="panel">
         <div class="panel-title"><div><h2>Seus aventureiros</h2><small>Fichas pessoais</small></div><button class="button button-outline button-small" data-action="create-character">＋ Novo</button></div>
-        ${state.characters.length ? `<div class="card-list">${state.characters.map(c => `<article class="list-card character-list-card"><img src="${portraitFor(c.class_key)}" alt="Retrato de ${esc(c.name)}"><div class="list-card-main"><strong>${esc(c.name)}</strong><span>${esc(className(c.class_key))} · Nível ${c.level}</span></div><span class="tag">Nv. ${c.level}</span><div class="list-card-actions"><button class="button button-outline button-small" data-action="character-sheet" data-id="${c.id}">Ficha</button><button class="button button-quiet button-small" data-action="edit-character" data-id="${c.id}">Editar</button></div></article>`).join('')}</div>` : `<div class="empty-state"><div class="empty-icon">♙</div><h3>Sua história começa aqui</h3><p>Crie o primeiro personagem para poder iniciar ou entrar em uma campanha.</p><button class="button button-primary button-small" data-action="create-character">Criar personagem</button></div>`}
+        ${state.characters.length ? `<div class="card-list">${state.characters.map(c => { const locked=state.campaigns.some(m=>m.character_id===c.id && m.campaign?.status!=='lobby'); return `<article class="list-card character-list-card"><img src="${portraitFor(c.class_key)}" alt="Retrato de ${esc(c.name)}"><div class="list-card-main"><strong>${esc(c.name)}</strong><span>${esc(className(c.class_key))} · Nível ${c.level}</span></div><span class="tag">Nv. ${c.level}</span><div class="list-card-actions"><button class="button button-outline button-small" data-action="character-sheet" data-id="${c.id}">Ficha</button><button class="button button-quiet button-small" data-action="edit-character" data-id="${c.id}" ${locked?'disabled title="Ficha bloqueada enquanto participa de campanha iniciada"':''}>${locked?'Ficha bloqueada':'Editar'}</button></div></article>`; }).join('')}</div>` : `<div class="empty-state"><div class="empty-icon">♙</div><h3>Sua história começa aqui</h3><p>Crie o primeiro personagem para poder iniciar ou entrar em uma campanha.</p><button class="button button-primary button-small" data-action="create-character">Criar personagem</button></div>`}
       </section>
     </div>
     <div class="section-heading"><div><h2>Recursos da sua aventura</h2><p>Todos os módulos compartilham o progresso da mesma campanha.</p></div></div>
@@ -781,12 +800,56 @@ function findExplorationMarker(pointKey) {
   const hidden = state.explorationStatus?.state?.revealed_markers || [];
   return [...(map.markers || []), ...hidden].find(item => item.key === pointKey) || null;
 }
-function openExplorationPointModal(pointKey) {
-  const marker = findExplorationMarker(pointKey);
-  if (!marker) throw new Error('Este ponto não está disponível no cenário atual.');
-  const labels = { observar: 'Observar', examinar: 'Examinar', procurar: 'Procurar', interagir: 'Interagir' };
-  const actions = (marker.actions || ['observar','examinar','interagir']).map(action => `<button class="button button-outline exploration-action-button" data-action="explore-point" data-point-key="${esc(marker.key)}" data-explore-action="${esc(action)}">${labels[action] || esc(action)}</button>`).join('');
-  openModal(`<div class="modal-kicker">Ponto de interesse · ${esc(marker.kind || 'cenário')}</div><h2>${esc(marker.title)}</h2><p class="modal-description">${esc(marker.hint || marker.description || 'Um detalhe do cenário chama a atenção da companhia.')}</p><div class="exploration-modal-actions">${actions}</div><p class="field-hint">Algumas ações solicitam um teste D20. O personagem ativo da sua conta será usado e o resultado será registrado no histórico.</p>`, true);
+async function openExplorationPointModal(pointKey) {
+  const marker=findExplorationMarker(pointKey);
+  if(!marker) throw new Error('Este ponto não está disponível no cenário atual.');
+  if(!state.activeCampaign || state.activeCampaign.status!=='active') throw new Error('A campanha precisa estar ativa para propor uma interação.');
+  const {error}=await state.client.rpc('bpa_v22_create_map_proposal',{p_campaign_id:state.activeCampaign.id,p_map_key:state.explorationStatus?.active_map_key,p_point_key:pointKey});
+  if(error) throw error;
+  await refreshMapProposalStatus(state.activeCampaign.id);
+  showToast(`Proposta para acessar ${marker.title} enviada à companhia.`);
+}
+
+async function refreshMapProposalStatus(campaignId){
+  state.mapProposalStatus=null;
+  const {data,error}=await state.client.rpc('bpa_v22_get_map_proposal',{p_campaign_id:campaignId});
+  if(error){console.warn('Proposta do mapa:',error);return;}
+  state.mapProposalStatus=data||null;
+  maybeShowMapProposalPopup();
+}
+
+function maybeShowMapProposalPopup(){
+  const data=state.mapProposalStatus; const p=data?.proposal;
+  if(!p || !state.activeCampaign) return;
+  if(['resolved','rejected'].includes(p.status)){
+    const key=`${p.id}:${p.status}`; if(state.lastMapPopupKey===key)return; state.lastMapPopupKey=key;
+    const result=p.result||{};
+    openModal(`<div class="modal-kicker">Mestre Virtual · exploração</div><h2>${esc(p.point_title)}</h2><div class="notice ${p.status==='resolved'?'':'error'}">${esc(result.message|| (p.status==='resolved'?'A companhia concluiu a interação.':'A companhia decidiu não acessar este ponto.'))}</div><div class="modal-actions"><button class="button button-primary" data-action="close-modal">Continuar</button></div>`);
+    return;
+  }
+  const key=`${p.id}:${p.status}:${JSON.stringify(data.approval_counts||{})}:${JSON.stringify(data.action_counts||{})}:${data.my_approval||''}:${data.my_action||''}`;
+  if(state.lastMapPopupKey===key)return; state.lastMapPopupKey=key;
+  const memberCount=Number(data.member_count||state.members.length||1);
+  if(p.status==='approval'){
+    const yes=Number(data.approval_counts?.approve||0), no=Number(data.approval_counts?.deny||0);
+    openModal(`<div class="modal-kicker">Mestre Virtual · proposta de interação</div><h2>${esc(p.point_title)}</h2><p class="modal-description">${esc(p.proposer_name||'Um jogador')} deseja acessar este ponto do cenário. Você concorda?</p><div class="map-vote-counters"><span>Concordo <b>${yes}</b></span><span>Nego <b>${no}</b></span></div>${data.my_approval?`<div class="notice">Seu voto foi registrado: ${data.my_approval==='approve'?'concordo':'nego'}.</div>`:`<div class="modal-actions"><button class="button button-primary" data-action="map-proposal-vote" data-vote-kind="approval" data-vote-value="approve">Concordo</button><button class="button button-outline" data-action="map-proposal-vote" data-vote-kind="approval" data-vote-value="deny">Nego</button></div>`}<small class="field-hint">A proposta é aprovada quando mais da metade dos jogadores ativos concorda.</small>`,true);
+  } else if(p.status==='action_vote'){
+    const counts=data.action_counts||{};
+    const options=(p.action_options||[]).map(o=>`<button class="story-popup-option ${data.my_action===o.key?'selected':''}" data-action="map-proposal-vote" data-vote-kind="action" data-vote-value="${esc(o.key)}"><span><strong>${esc(o.label||o.key)}</strong></span><b class="vote-count-badge">${Number(counts[o.key]||0)}</b></button>`).join('');
+    openModal(`<div class="modal-kicker">Mestre Virtual · ação da companhia</div><h2>${esc(p.point_title)}</h2><p class="modal-description">A companhia aprovou o acesso. O que desejam fazer?</p><div class="story-popup-options">${options}</div><small class="field-hint">Cada integrante pode escolher uma ação. A opção com mais votos será executada.</small>`,true);
+  } else if(p.status==='action_tie'){
+    const counts=data.action_counts||{};const vals=Object.values(counts).map(Number);const max=Math.max(0,...vals);
+    const options=(p.action_options||[]).filter(o=>Number(counts[o.key]||0)===max).map(o=>`<button class="story-popup-option" data-action="map-proposal-host-tie" data-vote-value="${esc(o.key)}"><span><strong>${esc(o.label||o.key)}</strong></span><b class="vote-count-badge">${Number(counts[o.key]||0)}</b></button>`).join('');
+    const host=state.activeCampaign.created_by===state.user.id;
+    openModal(`<div class="modal-kicker">Mestre Virtual · decisão de empate</div><h2>${esc(p.point_title)}</h2><p>As ações receberam a mesma quantidade de votos. ${host?'Como anfitrião, escolha qual será realizada.':'Aguardando o anfitrião resolver o empate.'}</p>${host?`<div class="story-popup-options">${options}</div>`:''}`,true);
+  }
+}
+
+async function openCombatBoardModal(){
+  const panel=renderCombatPanel();
+  if(!panel) return;
+  openModal(`<div class="combat-board-modal-head"><div><div class="eyebrow">Batalha por Aethra · tabuleiro compartilhado</div><h2>Combate da companhia</h2></div><button class="button button-quiet button-small" data-action="close-modal">Fechar tabuleiro</button></div>${panel}`,true);
+  modalRoot.classList.add('combat-open');
 }
 function openExplorationMapModal() {
   if (state.activeCampaign?.created_by !== state.user?.id) throw new Error('Somente o anfitrião pode trocar o cenário compartilhado.');
@@ -841,6 +904,91 @@ async function refreshCombatStatus(campaignId) {
     return;
   }
   state.combatStatus = data || { started: false, status: 'none' };
+  if(state.combatStatus?.started && state.combatStatus?.status==='active' && state.activeCampaign?.status==='active'){
+    const key=`${campaignId}:${state.combatStatus.state?.round||1}:${state.combatStatus.state?.current_turn_index||0}`;
+    if(modalRoot.classList.contains('combat-open') || state.lastCombatModalKey!==key){state.lastCombatModalKey=key; openCombatBoardModal();}
+  } else if(state.combatStatus?.status!=='active') state.lastCombatModalKey=null;
+}
+
+
+async function refreshCombatHelpRequests(campaignId) {
+  state.combatHelpRequests = [];
+  state.combatHelpError = null;
+  if (!state.client || !campaignId) return;
+  const { data, error } = await state.client.rpc('bpa_v22_get_combat_help_requests', { p_campaign_id: campaignId });
+  if (error) { state.combatHelpError = error; console.warn('Pedidos de ajuda durante o combate:', error); return; }
+  state.combatHelpRequests = Array.isArray(data) ? data : [];
+  const answered = state.combatHelpRequests.find(item => item.status === 'answered' && item.requester_id === state.user?.id && item.response_text);
+  if (answered) {
+    const key = `${answered.id}:${answered.answered_at || answered.response_text}`;
+    if (state.skipNextCombatHelpPopup) { state.skipNextCombatHelpPopup = false; state.lastCombatHelpPopupKey = key; }
+    else if (state.lastCombatHelpPopupKey !== key) {
+      const content = `<div class="modal-kicker">Mestre Virtual · resposta à sua solicitação</div><h2>O Mestre respondeu</h2><p>${esc(answered.response_text)}</p>`;
+      if (modalRoot.classList.contains('combat-open')) {
+        const card = modalRoot.querySelector('.modal-card');
+        if (card && !card.querySelector('.combat-floating-help-response')) {
+          const floating = document.createElement('section'); floating.className = 'combat-floating-help-response'; floating.dataset.helpId = answered.id;
+          floating.innerHTML = content + `<button class="combat-floating-close" type="button" data-action="dismiss-combat-help-popup" aria-label="Fechar resposta">×</button>`;
+          card.append(floating); state.lastCombatHelpPopupKey = key;
+        }
+      } else if (!modalRoot.classList.contains('open')) {
+        state.lastCombatHelpPopupKey = key;
+        openModal(`${content}<div class="modal-actions"><button class="button button-primary" data-action="close-modal">Entendi</button></div>`);
+      }
+    }
+  }
+}
+
+function openCombatHelpModal() {
+  if (!state.combatStatus?.started || state.combatStatus.status !== 'active') throw new Error('A ajuda ao Mestre está disponível durante um combate ativo.');
+  openModal(`<div class="modal-kicker">Mestre Virtual · ajuda durante o combate</div><h2>O que seu personagem deseja tentar?</h2><p class="modal-description">Descreva sua ideia. O anfitrião verá o pedido e poderá responder com uma condição especial, uma rolagem ou uma orientação.</p><form class="form-stack" data-form="combat-help"><label class="field"><span>DESCREVA SUA IDEIA</span><textarea name="request_text" rows="4" minlength="4" maxlength="400" required placeholder="Ex.: Quero derrubar uma coluna para bloquear a passagem dos monstros."></textarea></label><div class="notice">O pedido será visível apenas para você e para o anfitrião.</div><div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Enviar pedido ao Mestre</button></div></form>`);
+}
+
+function openCombatHelpResponseModal(requestId) {
+  const request = state.combatHelpRequests.find(item => item.id === requestId);
+  if (!request) throw new Error('Pedido de ajuda não encontrado. Atualize o tabuleiro.');
+  openModal(`<div class="modal-kicker">Central do Mestre · pedido de ajuda</div><h2>${esc(request.character_name || 'Aventureiro')}</h2><div class="notice">${esc(request.request_text)}</div><form class="form-stack" data-form="combat-help-response"><input type="hidden" name="request_id" value="${esc(request.id)}"><input type="hidden" name="target_user_id" value="${esc(request.requester_id)}"><label class="field"><span>RESPOSTA DO MESTRE VIRTUAL</span><textarea name="response_text" rows="4" maxlength="800" minlength="2" required placeholder="Explique a condição, teste ou consequência que será aplicada."></textarea></label><details class="combat-help-test-fields"><summary>Solicitar uma rolagem de dados (opcional)</summary><label class="field"><span>INSTRUÇÃO QUE O JOGADOR RECEBERÁ</span><textarea name="roll_instruction" rows="2" maxlength="500" placeholder="Ex.: Você tenta atingir o ponto vital. Role Sorte para descobrir se consegue."></textarea></label><div class="form-row"><label class="field"><span>DADO</span><select name="die_sides"><option>4</option><option>6</option><option>8</option><option>10</option><option>12</option><option selected>20</option><option>100</option></select></label><label class="field"><span>DIFICULDADE / CD</span><input type="number" name="difficulty" min="1" max="100" value="10"></label></div><div class="form-row"><label class="field"><span>ATRIBUTO</span><select name="attribute_label"><option>Força</option><option>Destreza</option><option>Constituição</option><option>Inteligência</option><option>Sabedoria</option><option>Carisma</option><option selected>Sorte</option></select></label><label class="field"><span>PERÍCIA (OPCIONAL)</span><input name="skill_label" maxlength="50" placeholder="Ex.: Atletismo"></label></div><small class="field-hint">A rolagem será enviada em segredo somente ao jogador que pediu ajuda.</small></details><div class="modal-actions"><button class="button button-quiet" type="button" data-action="combat-help-dismiss" data-request-id="${esc(request.id)}">Arquivar pedido</button><button class="button button-primary" type="submit">Enviar resposta ao jogador</button></div></form>`);
+}
+
+async function submitCombatHelp(form) {
+  const formData = new FormData(form);
+  const message = String(formData.get('request_text') || '').trim();
+  const { error } = await state.client.rpc('bpa_v22_request_combat_help', { p_campaign_id: state.activeCampaign.id, p_message: message });
+  if (error) throw error;
+  closeModal();
+  state.lastCombatModalKey = null;
+  await fetchCampaignData(state.activeCampaign.id);
+  showToast('Seu pedido foi enviado somente ao anfitrião.');
+}
+
+async function submitCombatHelpResponse(form) {
+  const formData = new FormData(form);
+  const requestId = String(formData.get('request_id') || '');
+  const targetUserId = String(formData.get('target_user_id') || '');
+  const response = String(formData.get('response_text') || '').trim();
+  const rollInstruction = String(formData.get('roll_instruction') || '').trim();
+  const asksRoll = Boolean(rollInstruction);
+  const { error } = await state.client.rpc('bpa_v22_respond_combat_help_full', {
+    p_request_id: requestId, p_response: response, p_roll_instruction: rollInstruction || null,
+    p_die_sides: Number(formData.get('die_sides') || 20), p_difficulty: Number(formData.get('difficulty') || 10),
+    p_attribute_label: String(formData.get('attribute_label') || 'Sorte'),
+    p_skill_label: String(formData.get('skill_label') || '').trim() || null
+  });
+  if (error) throw error;
+  if (asksRoll) state.skipNextCombatHelpPopup = true;
+  closeModal();
+  state.lastCombatModalKey = null;
+  await fetchCampaignData(state.activeCampaign.id);
+  showToast(asksRoll ? 'Resposta enviada e rolagem secreta solicitada ao jogador.' : 'Resposta enviada em particular ao jogador.');
+}
+
+async function dismissCombatHelp(requestId) {
+  const { error } = await state.client.rpc('bpa_v22_respond_combat_help', { p_request_id: requestId, p_response: null, p_dismiss: true });
+  if (error) throw error;
+  closeModal();
+  state.lastCombatModalKey = null;
+  await fetchCampaignData(state.activeCampaign.id);
+  showToast('Pedido arquivado.');
 }
 
 function combatEncounterForKey(key) {
@@ -949,10 +1097,16 @@ function renderCombatPanel() {
   const abilityActions = supportAbilities.filter(item => item.effect?.revive !== true).map(item => `<button class="button button-outline button-small" data-action="combat-action" data-combat-action="ability" data-ability-key="${esc(item.ability_key)}" data-target-id="${esc(ownParticipant.character_id)}" title="${esc(item.description)} · Custa ${Number(item.resource_cost || 0)} recurso(s)">${esc(item.name)}</button>`).join('');
   const ownPotionAction = ownTurn && ownParticipant && Number(ownParticipant.hp_current) < Number(ownParticipant.hp_max)
     ? `<button class="button button-quiet button-small" data-action="combat-action" data-combat-action="potion" data-target-id="${esc(ownParticipant.character_id)}">Usar poção em si</button>` : '';
-  const ownActionBar = ownTurn ? `<div class="combat-action-bar"><div><span class="eyebrow">Seu turno</span><strong>Escolha uma ação para ${esc(ownParticipant?.name || 'seu personagem')}.</strong><small>Habilidades e poções podem consumir recursos ou itens. Cada habilidade ativa retorna após cinco turnos do próprio personagem.</small></div><div class="combat-action-buttons">${abilityActions}${ownPotionAction}<button class="button button-outline button-small" data-action="combat-action" data-combat-action="defend">Defender</button><button class="button button-quiet button-small" data-action="combat-action" data-combat-action="pass">Encerrar turno</button></div></div>` : combatActive ? `<div class="notice">${actor?.kind === 'monster' ? 'A inteligência de combate está agindo…' : `Turno de ${esc(participants.find(item => item.character_id === actor?.actor_id)?.name || 'outro aventureiro')}. Aguarde.`}</div>` : '';
+  const ownActionBar = ownTurn ? `<div class="combat-action-bar"><div><span class="eyebrow">Seu turno</span><strong>Escolha uma ação para ${esc(ownParticipant?.name || 'seu personagem')}.</strong><small>Habilidades e poções podem consumir recursos ou itens. Cada habilidade ativa retorna após cinco turnos do próprio personagem.</small></div><div class="combat-action-buttons">${abilityActions}${ownPotionAction}<button class="button button-outline button-small" data-action="combat-open-inventory">Inventário</button><button class="button button-outline button-small" data-action="combat-help">Solicitar Ajuda ao Mestre</button><button class="button button-outline button-small" data-action="combat-action" data-combat-action="defend">Defender</button><button class="button button-quiet button-small" data-action="combat-action" data-combat-action="pass">Encerrar turno</button></div></div>` : combatActive ? `<div class="notice">${actor?.kind === 'monster' ? 'A inteligência de combate está agindo…' : `Turno de ${esc(participants.find(item => item.character_id === actor?.actor_id)?.name || 'outro aventureiro')}. Aguarde.`}</div>` : '';
   const log = summarizeCombatLog(combat.log || [], 8).map(item => `<li class="combat-log-${esc(item.type || 'event')}"><span>${esc(item.message || 'Acontecimento')}</span><small>Rodada ${Number(item.round)||1}</small></li>`).join('');
+  const helpRows = (state.combatHelpRequests || []).map(req => {
+    if (isHost) return `<article class="combat-help-row"><div><strong>${esc(req.character_name || 'Aventureiro')}</strong><p>${esc(req.request_text)}</p><small>${req.status === 'open' ? 'Aguardando resposta' : req.status === 'answered' ? `Respondido: ${esc(req.response_text || '')}` : 'Arquivado'}</small></div>${req.status === 'open' ? `<button class="button button-primary button-small" data-action="combat-help-respond" data-request-id="${esc(req.id)}">Responder</button>` : ''}</article>`;
+    if (req.requester_id === state.user.id) return `<article class="combat-help-row"><div><strong>Seu pedido ao Mestre</strong><p>${esc(req.request_text)}</p><small>${req.status === 'open' ? 'Aguardando resposta do anfitrião' : req.status === 'answered' ? `Resposta: ${esc(req.response_text || '')}` : 'Pedido arquivado pelo anfitrião'}</small></div></article>`;
+    return '';
+  }).join('');
+  const helpPanel = (isHost || state.combatHelpRequests.length) ? `<section class="combat-help-queue"><div class="combat-section-heading"><h3>${isHost ? 'Pedidos de ajuda ao Mestre' : 'Seu pedido ao Mestre'}</h3><small>${isHost ? state.combatHelpRequests.filter(r=>r.status==='open').length+' aguardando' : 'Visível apenas para você e o anfitrião'}</small></div>${helpRows || '<p class="muted-copy">Nenhum pedido pendente.</p>'}</section>` : '';
   const statusMessage = result.status === 'won' ? `<div class="combat-result combat-result-win"><strong>Vitória da companhia!</strong><span>${combat.reward_claimed ? 'As recompensas já foram distribuídas.' : `Recompensa: ${Number(combat.xp_reward)||0} XP e ${Number(combat.gold_reward)||0} moedas por personagem.`}</span>${isHost && !combat.reward_claimed ? '<button class="button button-primary" data-action="claim-combat-rewards">Concluir encontro e distribuir recompensas</button>' : ''}${isHost && combat.reward_claimed && campaign.status === 'active' ? '<button class="button button-outline" data-action="open-combat-encounters">Preparar próximo encontro</button>' : ''}</div>` : result.status === 'lost' ? `<div class="combat-result combat-result-loss"><strong>A companhia foi derrotada.</strong><span>O estado do encontro e os pontos de vida restantes foram salvos. Recupere os aventureiros antes de iniciar outro encontro.</span>${isHost && campaign.status === 'active' ? '<button class="button button-outline" data-action="open-combat-encounters">Preparar outro encontro</button>' : ''}</div>` : '';
-  return `<section class="panel combat-panel combat-active-panel"><div class="combat-panel-heading"><div><div class="eyebrow">Etapa 1.5 · ${esc(combat.encounter_title || 'Encontro')}</div><h2>${esc(combat.encounter_title || 'Combate em andamento')}</h2><p>${esc(combat.description || '')}</p></div><div class="combat-round-stamp"><strong>${Number(combat.round)||1}</strong><small>Rodada</small><span>${esc(threat)}</span></div></div><div class="combat-current-actor"><span class="tag ${ownTurn ? 'tag-green' : ''}">${ownTurn ? 'Sua vez' : result.status === 'won' ? 'Vitória' : result.status === 'lost' ? 'Derrota' : 'Turno da companhia'}</span><strong>${!combatActive ? 'Encontro encerrado' : actor?.kind === 'monster' ? 'Ação inimiga' : esc(participants.find(item => item.character_id === actor?.actor_id)?.name || 'Aguardando turno')}</strong><small>Iniciativa por D20 · turnos validados pelo banco</small></div>${statusMessage}<div class="combat-section-heading"><h3>Inimigos</h3><small>${aliveEnemies.length} ativo(s) de ${enemies.length}</small></div><div class="combatant-grid">${enemyCards}</div><div class="combat-section-heading"><h3>Companhia</h3><small>${livingEntries(participants).length} aventureiro(s) em combate</small></div><div class="combat-party-grid">${playerCards}</div>${ownActionBar}<div class="combat-history"><div class="combat-section-heading"><h3>Relato do combate</h3><small>Eventos recentes sincronizados</small></div><ol>${log || '<li>O combate começou.</li>'}</ol></div></section>`;
+  return `<section class="panel combat-panel combat-active-panel"><div class="combat-panel-heading"><div><div class="eyebrow">Etapa 1.5 · ${esc(combat.encounter_title || 'Encontro')}</div><h2>${esc(combat.encounter_title || 'Combate em andamento')}</h2><p>${esc(combat.description || '')}</p></div><div class="combat-round-stamp"><strong>${Number(combat.round)||1}</strong><small>Rodada</small><span>${esc(threat)}</span></div></div><div class="combat-current-actor"><span class="tag ${ownTurn ? 'tag-green' : ''}">${ownTurn ? 'Sua vez' : result.status === 'won' ? 'Vitória' : result.status === 'lost' ? 'Derrota' : 'Turno da companhia'}</span><strong>${!combatActive ? 'Encontro encerrado' : actor?.kind === 'monster' ? 'Ação inimiga' : esc(participants.find(item => item.character_id === actor?.actor_id)?.name || 'Aguardando turno')}</strong><small>Iniciativa por D20 · turnos validados pelo banco</small></div>${statusMessage}<div class="combat-section-heading"><h3>Inimigos</h3><small>${aliveEnemies.length} ativo(s) de ${enemies.length}</small></div><div class="combatant-grid">${enemyCards}</div><div class="combat-section-heading"><h3>Companhia</h3><small>${livingEntries(participants).length} aventureiro(s) em combate</small></div><div class="combat-party-grid">${playerCards}</div>${ownActionBar}${helpPanel}<div class="combat-history"><div class="combat-section-heading"><h3>Relato do combate</h3><small>Eventos recentes sincronizados</small></div><ol>${log || '<li>O combate começou.</li>'}</ol></div></section>`;
 }
 
 async function playExplorationDice(result, title) {
@@ -965,7 +1119,7 @@ async function playExplorationDice(result, title) {
   document.body.append(overlay);
   const resultHtml = `<div class="v426-universal-final"><span>${successLabel}</span><strong>${roll.total}</strong><small>D20 ${roll.natural} · Bônus ${formatModifier(roll.bonus)} · ${esc(roll.skill_key || 'Perícia')} · CD ${roll.dc}</small></div>`;
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.1.1');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.2.0');
     await diceModule.play(overlay,{dice:[{sides:20,value:Number(roll.natural)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(title||'Investigação'),kicker:`${String(roll.skill_key||'PERÍCIA').toUpperCase()} · ${String(roll.character_name||'AVENTUREIRO').toUpperCase()}`,seed:(Date.now() ^ Number(roll.natural)*997)>>>0,resultHtml});
   } catch (error) {
     console.error('Animação D20 de exploração indisponível:',error);
@@ -1131,7 +1285,7 @@ async function refreshTargetedPrompts(campaignId) {
   state.targetedPrompts = [];
   state.promptError = null;
   if (!state.client || !campaignId) return;
-  const { data, error } = await state.client.rpc('bpa_v21_get_prompts', { p_campaign_id: campaignId });
+  const { data, error } = await state.client.rpc('bpa_v22_get_prompts', { p_campaign_id: campaignId });
   if (error) { state.promptError = error; return; }
   state.targetedPrompts = Array.isArray(data) ? data : [];
 }
@@ -1140,21 +1294,27 @@ function renderWaitingRoomPanel() {
   const campaign = state.activeCampaign;
   if (!campaign || campaign.status !== 'lobby') return '';
   const lobby = state.lobbyStatus || {};
-  const members = lobby.members || state.members.map(m => ({...m, lobby_ready:false}));
+  const members = lobby.members || state.members.map(m => ({...m,lobby_ready:false}));
   const myMember = members.find(m => m.user_id === state.user.id);
   const isHost = campaign.created_by === state.user.id;
   const ready = Number(lobby.ready_count || 0);
   const total = Number(lobby.member_count || state.members.length);
   const allReady = total > 0 && ready === total && Number(lobby.assigned_count || 0) === total;
-  const ownCharacters = state.characters.map(c => `<option value="${c.id}">${esc(c.name)} · ${esc(className(c.class_key))} · Nv. ${c.level}</option>`).join('');
+  const ownCharacters = state.characters.map(c => `<option value="${c.id}" ${c.id===myMember?.character_id?'selected':''}>${esc(c.name)} · ${esc(className(c.class_key))} · Nv. ${c.level}</option>`).join('');
   const memberCards = members.map(m => {
     const summary = m.character_summary || {};
     const isSelf = m.user_id === state.user.id;
-    const readyLabel = m.lobby_ready ? 'Pronto' : m.character_id ? 'Preparando ficha' : 'Sem ficha';
-    return `<div class="lobby-ready-member"><div class="lobby-ready-avatar">${m.lobby_ready ? '✓' : '·'}</div><div class="lobby-ready-copy"><strong>${esc(summary.name || 'Aventureiro sem ficha')}</strong><small>${m.character_id ? `${esc(className(summary.class_key))} · Nv. ${Number(summary.level || 1)}` : 'Ainda não vinculou personagem'} · ${m.role === 'host' ? 'Anfitrião' : 'Jogador'}</small></div><span class="tag ${m.lobby_ready ? 'tag-green' : 'tag-muted'}">${readyLabel}</span></div>`;
+    const readyLabel = m.lobby_ready ? 'Pronto' : m.character_id ? 'Preparando' : 'Sem ficha';
+    return `<div class="lobby-ready-member"><img class="lobby-ready-avatar-img" src="${esc(summary.class_key?miniatureFor(summary.class_key):'./assets/portraits/hero-navigator.webp')}" alt=""><div class="lobby-ready-copy"><strong>${esc(summary.name || 'Aventureiro sem ficha')}${isSelf?' · Você':''}</strong><small>${m.character_id ? `${esc(className(summary.class_key))} · Nível ${Number(summary.level || 1)}` : 'Ainda não vinculou personagem'} · ${m.role === 'host' ? 'Anfitrião' : 'Jogador'}</small></div><span class="tag ${m.lobby_ready ? 'tag-green' : 'tag-muted'}">${readyLabel}</span></div>`;
   }).join('');
-  const selfControls = !myMember?.character_id ? `<div class="lobby-character-assign"><p>Crie sua ficha ou escolha uma que já possua para participar da campanha.</p>${state.characters.length ? `<div class="field"><label for="lobby-character-select">SELECIONAR PERSONAGEM</label><select id="lobby-character-select">${ownCharacters}</select></div><button class="button button-outline button-small" data-action="assign-lobby-character">Vincular personagem</button>` : ''}<button class="button button-primary button-small" data-action="create-character">Criar ficha agora</button></div>` : `<button class="button ${myMember.lobby_ready ? 'button-outline' : 'button-primary'} button-small" data-action="lobby-ready" data-ready="${myMember.lobby_ready ? 'false' : 'true'}">${myMember.lobby_ready ? 'Cancelar prontidão' : 'Estou pronto'}</button>`;
-  return `<section class="panel waiting-room-panel"><div class="waiting-room-heading"><div><div class="eyebrow">Preparação da companhia · sala de espera</div><h2>Todos se preparam para Aethra</h2><p>Crie ou selecione seu personagem, confira a ficha e marque Pronto. O anfitrião começa quando todos estiverem preparados.</p></div><div class="waiting-room-counter"><strong>${ready}/${total}</strong><small>prontos</small></div></div><div class="waiting-room-progress"><i style="width:${total ? ready / total * 100 : 0}%"></i></div><div class="waiting-room-columns"><div class="waiting-room-members">${memberCards || '<p class="muted-copy">Aguardando integrantes.</p>'}</div><div class="waiting-room-self">${selfControls}</div></div>${isHost ? `<div class="waiting-room-host"><button class="button button-primary" data-action="lobby-start-campaign" ${allReady ? '' : 'disabled'}>Iniciar campanha</button><small>${allReady ? 'Todos estão prontos. O Mestre Virtual iniciará automaticamente.' : 'Aguarde todos vincularem uma ficha e marcarem Pronto.'}</small></div>` : '<div class="notice">Aguardando o anfitrião iniciar a campanha quando todos estiverem prontos.</div>'}</section>`;
+  let selfControls='';
+  if (!myMember?.character_id) {
+    selfControls=`<div class="lobby-character-assign"><p>Crie uma ficha ou selecione um personagem que ainda não esteja em outra campanha.</p>${state.characters.length?`<div class="field"><label for="lobby-character-select">SELECIONAR PERSONAGEM</label><select id="lobby-character-select">${ownCharacters}</select></div><button class="button button-outline button-small" data-action="assign-lobby-character">Vincular personagem</button>`:''}<button class="button button-primary button-small" data-action="create-character">Criar minha ficha</button></div>`;
+  } else {
+    const linked=state.characters.find(c=>c.id===myMember.character_id);
+    selfControls=`<div class="lobby-character-current"><div><span class="eyebrow">Sua ficha vinculada</span><strong>${esc(linked?.name || myMember.character_summary?.name || 'Personagem')}</strong><small>${esc(className(linked?.class_key || myMember.character_summary?.class_key))} · Nível ${Number(linked?.level || myMember.character_summary?.level || 1)}</small></div><div class="lobby-character-actions"><button class="button button-outline button-small" data-action="edit-character" data-id="${myMember.character_id}">Editar ficha</button><button class="button button-quiet button-small" data-action="delete-lobby-character" data-id="${myMember.character_id}">Excluir ficha</button></div></div>${state.characters.filter(c=>c.id!==myMember.character_id).length?`<div class="field"><label for="lobby-character-select">TROCAR PERSONAGEM</label><select id="lobby-character-select"><option value="">Manter personagem atual</option>${state.characters.filter(c=>c.id!==myMember.character_id).map(c=>`<option value="${c.id}">${esc(c.name)} · ${esc(className(c.class_key))} · Nv. ${c.level}</option>`).join('')}</select></div><button class="button button-outline button-small" data-action="assign-lobby-character">Trocar personagem</button>`:''}<button class="button ${myMember.lobby_ready?'button-outline':'button-primary'} button-small" data-action="lobby-ready" data-ready="${myMember.lobby_ready?'false':'true'}">${myMember.lobby_ready?'Cancelar prontidão':'Estou pronto'}</button>`;
+  }
+  return `<section class="panel waiting-room-panel"><div class="waiting-room-heading"><div><div class="eyebrow">Sala de espera · ${esc(campaign.title)}</div><h2>Prepare seu personagem</h2><p>Todos podem criar ou editar suas fichas aqui. Quando estiver satisfeito, marque Estou pronto.</p></div><div class="waiting-room-counter"><strong>${ready}/${total}</strong><small>prontos</small></div></div><div class="waiting-room-progress"><i style="width:${total?ready/total*100:0}%"></i></div><div class="waiting-room-columns"><div class="waiting-room-members">${memberCards || '<p class="muted-copy">Aguardando integrantes.</p>'}</div><div class="waiting-room-self">${selfControls}</div></div>${isHost?`<div class="waiting-room-host"><button class="button button-primary" data-action="lobby-start-campaign" ${allReady?'':'disabled'}>Iniciar campanha</button><small>${allReady?'Todos estão prontos. A aventura ainda não começa até você escolher Iniciar Aventura.':'Aguarde todos criarem/vincularem uma ficha e marcarem Pronto.'}</small></div>`:'<div class="notice">Aguardando o anfitrião iniciar a campanha quando todos estiverem preparados.</div>'}</section>`;
 }
 
 function renderTargetedPromptPanel() {
@@ -1179,20 +1339,96 @@ function renderTargetedPromptPanel() {
     else if (p.status === 'resolved' && p.event_type === 'vote') outcome = `<div class="prompt-result">Escolha vencedora: <strong>${esc(options.find(o => o.key === result.winner)?.label || result.winner || 'ver resultado')}</strong></div>`;
     else if (p.status === 'resolved' && p.event_type === 'roll' && result.rolls) outcome = `<div class="prompt-result">Resultado: ${result.rolls.map(r => `Dado ${r.roll} · ${r.success ? 'sucesso' : 'falha'}`).join(' | ')}</div>`;
     const targetLabel = p.target_user_id ? `Direcionado a ${esc(targetName)}` : 'Toda a companhia';
-    return `<article class="prompt-card ${secret ? 'prompt-secret' : ''}"><div class="prompt-card-top"><span class="tag">${p.event_type === 'vote' ? 'Votação especial' : `Teste D${Number(p.die_sides)}`}</span><span class="tag ${secret ? 'tag-secret' : 'tag-muted'}">${secret ? 'SEGREDO' : targetLabel}</span></div>${secret ? '<p class="prompt-secret-warning">SEGREDO — apenas você deve saber. Não diga em voz alta nem compartilhe com os demais.</p>' : ''}<h3>${esc(p.prompt)}</h3>${p.event_type === 'roll' ? `<p class="muted-copy">Dado D${Number(p.die_sides)} · dificuldade ${Number(p.difficulty)}+ para obter sucesso.</p>` : ''}${action}${outcome}<small>${formatDate(p.created_at)}</small></article>`;
+    const countBadges = p.event_type === 'vote' && p.status === 'open' ? `<div class="prompt-live-counts">${options.map(o=>`<span>${esc(o.label)} <b>${Number(p.vote_counts?.[o.key]||0)}</b></span>`).join('')}</div>` : '';
+    return `<article class="prompt-card ${secret ? 'prompt-secret' : ''}"><div class="prompt-card-top"><span class="tag">${p.event_type === 'vote' ? 'Votação especial' : `Teste D${Number(p.die_sides)}`}</span><span class="tag ${secret ? 'tag-secret' : 'tag-muted'}">${secret ? 'SEGREDO' : targetLabel}</span></div>${secret ? '<p class="prompt-secret-warning">SEGREDO — apenas você deve saber. Não diga em voz alta nem compartilhe com os demais.</p>' : ''}<h3>${esc(p.prompt)}</h3>${p.event_type === 'roll' ? `<p class="muted-copy">${esc(p.attribute_label||'Atributo')} ${p.skill_label?`· ${esc(p.skill_label)}`:''} · Dado D${Number(p.die_sides)} · dificuldade ${Number(p.difficulty)}+ para obter sucesso.</p>` : countBadges}${action}${outcome}<small>${formatDate(p.created_at)}</small></article>`;
   }).join('');
   return `<section class="panel prompt-panel"><div class="panel-title"><div><div class="eyebrow">Mestre Virtual · decisões especiais</div><h2>Chamados da aventura</h2><small>Votações e testes para toda a companhia ou para um aventureiro específico.</small></div>${isHost ? '<button class="button button-primary button-small" data-action="prompt-create">Nova solicitação</button>' : ''}</div><div class="prompt-grid">${cards || '<p class="muted-copy">Nenhuma votação ou rolagem especial em aberto.</p>'}</div></section>`;
 }
 
+
+function maybeShowTargetedPromptPopup() {
+  if (!state.activeCampaign || !state.user) return;
+  const existing = modalRoot.querySelector('.targeted-prompt-popup[data-prompt-id]');
+  const floatingExisting = modalRoot.querySelector('.combat-floating-prompt .targeted-prompt-popup[data-prompt-id]');
+  const existingPromptId = existing?.dataset.promptId || floatingExisting?.dataset.promptId || null;
+  const openPrompt = (state.targetedPrompts || []).find(p => p.status === 'open');
+  const prompt = openPrompt || (existingPromptId ? (state.targetedPrompts || []).find(p => p.id === existingPromptId) : null);
+  if (!prompt) return;
+  const isAlreadyOpen = Boolean(existingPromptId);
+  if (prompt.status !== 'open' && !isAlreadyOpen) return;
+
+  const canRespond = !prompt.target_user_id || prompt.target_user_id === state.user.id;
+  const targetName = state.members.find(m => m.user_id === prompt.target_user_id)?.character_summary?.name || 'jogador selecionado';
+  const key = `${prompt.id}:${prompt.status}:${Boolean(prompt.my_response)}:${JSON.stringify(prompt.vote_counts || {})}:${JSON.stringify(prompt.result_json || {})}`;
+  if (state.lastTargetedPopupKey === key) return;
+  const secretWarning = prompt.visibility === 'secret'
+    ? '<p class="prompt-secret-warning">SEGREDO — somente você deve saber. Não fale em voz alta nem comunique aos demais jogadores.</p>'
+    : '';
+  const targetLabel = prompt.target_user_id ? `Direcionado a ${esc(targetName)}` : 'Toda a companhia';
+  const options = Array.isArray(prompt.options) ? prompt.options : [];
+  let action = '';
+  let result = '';
+
+  if (prompt.status === 'resolved') {
+    const payload = prompt.result_json || {};
+    if (prompt.event_type === 'vote') {
+      const winnerKey = payload.winner || payload.winners?.[0];
+      const winner = options.find(o => o.key === winnerKey)?.label || winnerKey || 'Resultado registrado';
+      result = `<div class="prompt-result"><strong>Decisão registrada</strong><p>Resultado: ${esc(winner)}</p></div>`;
+    } else {
+      const rolls = Array.isArray(payload.rolls) ? payload.rolls : [];
+      const rollText = rolls.length
+        ? rolls.map(r => `D${Number(prompt.die_sides)}: ${Number(r.roll ?? r.roll_value ?? 0)} — ${r.success ? 'sucesso' : 'falha'}`).join(' · ')
+        : (payload.roll ? `Resultado: ${Number(payload.roll)}` : 'O teste foi concluído.');
+      result = `<div class="prompt-result"><strong>Teste concluído</strong><p>${esc(rollText)}</p></div>`;
+    }
+  } else if (prompt.status === 'tie') {
+    const winners = prompt.result_json?.winners || [];
+    result = `<div class="notice">A solicitação terminou empatada${winners.length ? ` entre ${winners.map(k => options.find(o => o.key === k)?.label || k).map(esc).join(' e ')}` : ''}. O anfitrião deverá resolver o resultado.</div>`;
+  } else if (canRespond && !prompt.my_response) {
+    if (prompt.event_type === 'vote') {
+      action = `<div class="story-popup-options">${options.map(o => `<button class="story-popup-option" data-action="prompt-vote" data-prompt-id="${esc(prompt.id)}" data-option-key="${esc(o.key)}"><span><strong>${esc(o.label)}</strong></span><b class="vote-count-badge">${Number(prompt.vote_counts?.[o.key] || 0)}</b></button>`).join('')}</div>`;
+    } else {
+      action = `<div class="notice">Atributo: ${esc(prompt.attribute_label || 'Atributo')} ${prompt.skill_label ? `· Perícia: ${esc(prompt.skill_label)}` : ''} · D${Number(prompt.die_sides)} · CD ${Number(prompt.difficulty)} · resultado mínimo ${Number(prompt.difficulty)}.</div><button class="button button-primary button-large" data-action="prompt-roll-open" data-prompt-id="${esc(prompt.id)}">Rolar D${Number(prompt.die_sides)}</button>`;
+    }
+  } else if (prompt.my_response) {
+    action = '<div class="notice">Sua resposta já foi registrada. Aguarde a companhia.</div>';
+  } else {
+    action = `<div class="notice">Esta solicitação foi direcionada a ${esc(targetName)}. Você pode acompanhar, mas não responder.</div>`;
+  }
+
+  const counts = prompt.event_type === 'vote' && prompt.status === 'open'
+    ? `<div class="prompt-live-counts">${options.map(o => `<span>${esc(o.label)} <b>${Number(prompt.vote_counts?.[o.key] || 0)}</b></span>`).join('')}</div>`
+    : '';
+  const html = `<div class="targeted-prompt-popup" data-prompt-id="${esc(prompt.id)}"><div class="modal-kicker">Mestre Virtual · ${prompt.visibility === 'secret' ? 'mensagem reservada' : 'solicitação da aventura'}</div><h2>${prompt.status === 'resolved' ? 'Resultado da solicitação' : prompt.status === 'tie' ? 'Solicitação empatada' : prompt.event_type === 'vote' ? 'A companhia precisa decidir' : 'O Mestre solicita uma rolagem'}</h2><span class="tag ${prompt.visibility === 'secret' ? 'tag-secret' : 'tag-muted'}">${prompt.visibility === 'secret' ? 'SEGREDO' : targetLabel}</span>${secretWarning}<p class="modal-description">${esc(prompt.prompt)}</p>${counts}${action}${result}</div>`;
+
+  if (modalRoot.classList.contains('combat-open')) {
+    const card = modalRoot.querySelector('.modal-card');
+    if (!card) return;
+    const old = card.querySelector('.combat-floating-prompt');
+    if (old) old.remove();
+    const float = document.createElement('section');
+    float.className = 'combat-floating-prompt';
+    float.innerHTML = html + `<button class="combat-floating-close" type="button" data-action="dismiss-targeted-popup" aria-label="Fechar aviso">×</button>`;
+    card.append(float);
+  } else if (modalRoot.classList.contains('open')) {
+    if (!existing) return; // Não interrompe uma ficha, inventário ou outra janela aberta.
+    openModal(`${html}<div class="modal-actions"><button class="button button-quiet" data-action="close-modal">Fechar</button></div>`, true);
+  } else {
+    openModal(`${html}<div class="modal-actions"><button class="button button-quiet" data-action="close-modal">Fechar</button></div>`, true);
+  }
+  state.lastTargetedPopupKey = key;
+}
+
 function openPromptCreateModal() {
   const targets = state.members.map(m => `<option value="${m.user_id}">${esc(m.character_summary?.name || 'Jogador sem ficha')}</option>`).join('');
-  openModal(`<div class="modal-kicker">Mestre Virtual · nova solicitação</div><h2>Votação ou teste de dados</h2><form class="form-stack" data-form="prompt-create"><div class="field"><label>TIPO</label><select name="event_type" id="prompt-type"><option value="vote">Votação</option><option value="roll">Rolagem de dados</option></select></div><div class="field"><label>QUEM PODE RESPONDER?</label><select name="target_user_id"><option value="">Toda a companhia</option>${targets}</select></div><div class="field"><label>VISIBILIDADE</label><select name="visibility"><option value="public">Pública</option><option value="secret">Secreta — somente o jogador selecionado</option></select></div><div class="field"><label>INSTRUÇÃO DO MESTRE VIRTUAL</label><textarea name="prompt" rows="3" maxlength="500" required placeholder="Ex.: Você percebe um símbolo escondido na parede..."></textarea></div><div id="prompt-vote-fields"><div class="field"><label>OPÇÕES (uma por linha, 2 a 5 opções)</label><textarea name="options" rows="4" placeholder="Examinar a parede\nChamar os companheiros\nDeixar o local"></textarea></div></div><div id="prompt-roll-fields" hidden><div class="form-row"><div class="field"><label>DADO</label><select name="die_sides"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option><option>20</option><option>100</option></select></div><div class="field"><label>DIFICULDADE (RESULTADO MÍNIMO)</label><input name="difficulty" type="number" min="1" max="100" value="4"></div></div></div><div class="notice">Uma solicitação secreta será exibida apenas ao jogador selecionado, começando com o aviso para não revelar a informação.</div><div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Enviar solicitação</button></div></form>`, true);
+  openModal(`<div class="modal-kicker">Mestre Virtual · nova solicitação</div><h2>Votação ou teste de dados</h2><form class="form-stack" data-form="prompt-create"><div class="field"><label>TIPO</label><select name="event_type" id="prompt-type"><option value="vote">Votação</option><option value="roll">Rolagem de dados</option></select></div><div class="field"><label>QUEM PODE RESPONDER?</label><select name="target_user_id"><option value="">Toda a companhia</option>${targets}</select></div><div class="field"><label>VISIBILIDADE</label><select name="visibility"><option value="public">Pública</option><option value="secret">Secreta — somente o jogador selecionado</option></select></div><div class="field"><label>INSTRUÇÃO DO MESTRE VIRTUAL</label><textarea name="prompt" rows="3" maxlength="500" required placeholder="Ex.: Você percebe um símbolo escondido na parede..."></textarea></div><div id="prompt-vote-fields"><div class="field"><label>OPÇÕES (uma por linha, 2 a 5 opções)</label><textarea name="options" rows="4" placeholder="Examinar a parede\nChamar os companheiros\nDeixar o local"></textarea></div></div><div id="prompt-roll-fields" hidden><div class="form-row"><div class="field"><label>DADO</label><select name="die_sides"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option><option>20</option><option>100</option></select></div><div class="field"><label>DIFICULDADE (RESULTADO MÍNIMO)</label><input name="difficulty" type="number" min="1" max="100" value="4"></div></div><div class="form-row"><div class="field"><label>ATRIBUTO</label><select name="attribute_label"><option>Força</option><option>Destreza</option><option>Constituição</option><option>Inteligência</option><option>Sabedoria</option><option>Carisma</option><option>Sorte</option></select></div><div class="field"><label>PERÍCIA (OPCIONAL)</label><input name="skill_label" maxlength="50" placeholder="Ex.: Investigação"></div></div></div><div class="notice">Uma solicitação secreta será exibida apenas ao jogador selecionado, começando com o aviso para não revelar a informação.</div><div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Enviar solicitação</button></div></form>`, true);
 }
 
 async function assignLobbyCharacter() {
   const characterId = $('#lobby-character-select')?.value;
   if (!characterId) throw new Error('Selecione um personagem.');
-  const { error } = await state.client.rpc('bpa_v21_assign_lobby_character', { p_campaign_id: state.activeCampaign.id, p_character_id: characterId });
+  const { error } = await state.client.rpc('bpa_v22_assign_lobby_character', { p_campaign_id: state.activeCampaign.id, p_character_id: characterId });
   if (error) throw error;
   await fetchCampaignData(state.activeCampaign.id);
   showToast('Personagem vinculado à sala de espera. Confira a ficha e marque Pronto.');
@@ -1201,8 +1437,14 @@ async function assignLobbyCharacter() {
 async function respondToPrompt(promptId, optionKey = null) {
   const { data, error } = await state.client.rpc('bpa_v21_respond_to_prompt', { p_prompt_id: promptId, p_option_key: optionKey });
   if (error) throw error;
+  closeModal();
   await refreshTargetedPrompts(state.activeCampaign.id);
+  state.lastTargetedPopupKey = null;
   render();
+  if (state.combatStatus?.started && state.combatStatus?.status === 'active') {
+    state.lastCombatModalKey = null;
+    await refreshCombatStatus(state.activeCampaign.id);
+  }
   if (data.my_roll) {
     const prompt = state.targetedPrompts.find(p => p.id === promptId);
     await showPromptDiceResult(data.my_roll, prompt);
@@ -1213,30 +1455,73 @@ async function showPromptDiceResult(value, prompt) {
   closeModal();
   const overlay = document.createElement('div'); overlay.className='dice-overlay'; overlay.setAttribute('role','dialog'); overlay.setAttribute('aria-modal','true'); document.body.append(overlay);
   const success = Number(value) >= Number(prompt?.difficulty || 1);
-  const resultHtml = `<div class="v426-universal-final"><span>${success ? 'SUCESSO' : 'FALHA'}</span><strong>${value}</strong><small>D${Number(prompt?.die_sides || 20)} · dificuldade ${Number(prompt?.difficulty || 1)}+</small></div>`;
+  const resultHtml = `<div class="v426-universal-final"><span>${success ? 'SUCESSO' : 'FALHA'}</span><strong>${value}</strong><small>${esc(prompt?.attribute_label||'Atributo')} ${prompt?.skill_label?`· ${esc(prompt.skill_label)} `:''}· D${Number(prompt?.die_sides || 20)} · dificuldade ${Number(prompt?.difficulty || 1)}+</small></div>`;
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.1.1');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.2.0');
     await diceModule.play(overlay,{dice:[{sides:Number(prompt?.die_sides || 20),value:Number(value)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(prompt?.prompt||'Rolagem solicitada pelo Mestre Virtual'),kicker:'DESAFIO DA AVENTURA',resultHtml});
   } catch(error) {
     console.warn('Renderização do dado indisponível:',error);
-    overlay.innerHTML=`<div class="dice-result-fallback"><span>${success?'SUCESSO':'FALHA'}</span><strong>${value}</strong><p>D${Number(prompt?.die_sides||20)} · dificuldade ${Number(prompt?.difficulty||1)}+</p><button class="button button-primary" data-action="dismiss-roll">Continuar</button></div>`;
+    overlay.innerHTML=`<div class="dice-result-fallback"><span>${success?'SUCESSO':'FALHA'}</span><strong>${value}</strong><p>${esc(prompt?.attribute_label||'Atributo')} ${prompt?.skill_label?`· ${esc(prompt.skill_label)} `:''}· D${Number(prompt?.die_sides||20)} · dificuldade ${Number(prompt?.difficulty||1)}+</p><button class="button button-primary" data-action="dismiss-roll">Continuar</button></div>`;
   }
 }
 
-function maybeShowNarrativePopup() {
-  const status = state.storyStatus;
-  if (!status?.started || !status.node || !state.activeCampaign) return;
-  const narrative = status.narrative || {};
-  const key = `${state.activeCampaign.id}:${narrative.node_key || status.node.node_key}:${narrative.stage || 'scene'}`;
-  if (state.lastStoryPopupKey === key) return;
-  state.lastStoryPopupKey = key;
-  const stage = narrative.stage || 'scene';
-  const choices = stage === 'voting' || stage === 'tie_break'
-    ? (status.node.options || []).filter(o => !narrative.tie_options?.length || narrative.tie_options.includes(o.key))
-    : [];
-  const choiceHtml = choices.map(o => `<button class="button button-outline button-block" data-action="story-vote" data-option-key="${esc(o.key)}">${esc(o.label)}</button>`).join('');
-  openModal(`<div class="modal-kicker">Mestre Virtual · ${esc(status.node.location || 'Aethra')}</div><h2>${esc(status.node.title || 'A aventura continua')}</h2>${stage === 'voting' || stage === 'tie_break' ? `<p class="modal-description">${esc(status.node.prompt || 'A companhia precisa decidir.')}</p><div class="prompt-options">${choiceHtml}</div>` : `<div class="narrative-popup-copy">${esc(status.node.narration || '')}</div>`}<div class="modal-actions"><button class="button button-primary" type="button" data-action="close-modal">Continuar</button></div>` , true);
+function splitNarrativeSegments(text) {
+  const source=String(text||'').replace(/\s+/g,' ').trim();
+  if(!source) return ['A companhia observa o cenário em silêncio.'];
+  const sentences=source.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[source];
+  const segments=[]; let current='';
+  for(const raw of sentences){
+    const sentence=raw.trim();
+    if(!sentence) continue;
+    if(current && (current.length+sentence.length+1>360 || current.split(/\s+/).length>62)){
+      segments.push(current.trim()); current='';
+    }
+    current+=(current?' ':'')+sentence;
+  }
+  if(current) segments.push(current.trim());
+  return segments.length?segments:[source];
 }
+
+function maybeShowNarrativePopup() {
+  const status=state.storyStatus;
+  if(!status?.started || !status.node || !state.activeCampaign) return;
+  const narrative=status.narrative||{};
+  const node=status.node;
+  const stage=narrative.stage||'scene';
+  const segments=splitNarrativeSegments(node.narration||'');
+  const seg=state.storySegmentStatus||{segment_index:0,ack_count:0,member_count:status.member_count||state.members.length,my_ack:false,segments_complete:false};
+  const segmentIndex=Math.min(Math.max(0,Number(seg.segment_index||0)),segments.length-1);
+  const segmentComplete=Boolean(seg.segments_complete);
+  const isHost=state.activeCampaign.created_by===state.user.id;
+  const active=state.activeCampaign.status==='active';
+  let body='';
+  if((stage==='scene'||stage==='voting') && !segmentComplete){
+    const ackCount=Number(seg.ack_count||0); const memberCount=Number(seg.member_count||state.members.length||1);
+    const progress=Math.min(100,memberCount?ackCount/memberCount*100:0);
+    body=`<div class="narrative-popup-copy">${esc(segments[segmentIndex])}</div><div class="story-ack-progress"><div class="story-ack-line"><span>Leitura da companhia</span><strong>${ackCount}/${memberCount}</strong></div><div class="story-ack-track"><i style="width:${progress}%"></i></div><div class="story-ack-bubbles">${Array.from({length:Math.min(memberCount,6)},(_,i)=>`<span class="story-ack-bubble ${i<ackCount?'done':''}">${i+1}</span>`).join('')}</div></div><div class="modal-actions">${seg.my_ack?'<button class="button button-outline" disabled>Você confirmou · aguardando a companhia</button>':`<button class="button button-primary" data-action="story-segment-ack" data-segment-index="${segmentIndex}" data-segment-count="${segments.length}" ${active?'':'disabled'}>Continuar · ${ackCount}/${memberCount}</button>`}${isHost && ackCount<memberCount?'<button class="button button-quiet button-small" data-action="story-segment-skip">Avançar sem todos</button>':''}</div>`;
+  } else if(stage==='voting'){
+    const counts=status.vote_counts||{}; const options=(node.options||[]).filter(o=>!narrative.tie_options?.length||narrative.tie_options.includes(o.key));
+    const total=Number(status.vote_count||0); const members=Number(status.member_count||state.members.length||0);
+    body=`<div class="story-vote-prompt"><p>${esc(node.prompt||'A companhia precisa decidir.')}</p><small>${total}/${members} votos registrados</small></div><div class="story-popup-options">${options.map(o=>{const n=Number(counts[o.key]||0);const selected=status.my_vote===o.key;return `<button class="story-popup-option ${selected?'selected':''}" data-action="story-vote" data-option-key="${esc(o.key)}" ${active?'':'disabled'}><span><strong>${esc(o.label)}</strong><small>${esc(o.description||'')}</small></span><b class="vote-count-badge">${n}</b></button>`;}).join('')}</div>${isHost?`<div class="modal-actions"><button class="button button-outline button-small" data-action="resolve-story-vote" ${total>0&&active?'':'disabled'}>Encerrar votação</button></div>`:''}`;
+  } else if(stage==='tie_break'){
+    const tie=state.tieBreakStatus||{}; const rolls=tie.rolls||[]; const next=tie.next_user_id; const nextMember=state.members.find(m=>m.user_id===next);
+    const rollRows=rolls.map(r=>`<div class="tie-roll-row"><span>${esc(r.name||'Aventureiro')} · ${esc((node.options||[]).find(o=>o.key===r.option_key)?.label||'Opção')}</span><strong>D20 ${Number(r.roll)}</strong></div>`).join('');
+    body=`<div class="story-vote-prompt"><p>Empate! Todos os integrantes rolarão um D20, um por vez. A escolha original do jogador com o maior resultado será a vencedora.</p><small>Rodada ${Number(tie.tie_round||1)} · ${rolls.length}/${Number(tie.member_count||state.members.length)} rolagens</small></div><div class="tie-roll-list">${rollRows||'<p class="muted-copy">As rolagens ainda não começaram.</p>'}</div>${tie.is_my_turn?`<button class="button button-primary button-large story-roll-button" data-action="story-tiebreak-roll" ${active?'':'disabled'}>Rolar D20 agora</button>`:`<div class="notice">${nextMember?`Aguardando ${esc(nextMember.character_summary?.name||'o próximo jogador')} rolar o D20.`:'Aguardando a próxima rolagem.'}</div>`}`;
+  } else if(stage==='host_tiebreak'){
+    const counts=status.vote_counts||{}; const options=(node.options||[]).filter(o=>narrative.tie_options?.includes(o.key));
+    body=`<div class="notice">A votação continua empatada. O anfitrião fará a decisão final entre as opções com a maior contagem.</div>${isHost?`<div class="story-popup-options">${options.map(o=>`<button class="story-popup-option" data-action="story-host-tie" data-option-key="${esc(o.key)}"><span><strong>${esc(o.label)}</strong></span><b class="vote-count-badge">${Number(counts[o.key]||0)}</b></button>`).join('')}</div>`:'<p class="muted-copy">Aguardando a decisão final do anfitrião.</p>'}`;
+  } else if(stage==='scene' && segmentComplete){
+    const outcome=narrative.last_choice?.result_text;
+    body=`<div class="notice">Todos terminaram de acompanhar esta parte da história.</div>${outcome?`<div class="story-outcome"><strong>Consequência da decisão anterior</strong><p>${esc(outcome)}</p></div>`:''}${isHost?`<div class="modal-actions"><button class="button button-primary" data-action="advance-story" ${active?'':'disabled'}>Continuar a aventura</button></div>`:'<div class="modal-actions"><span class="tag">Aguardando o anfitrião</span></div>'}`;
+  } else if(stage==='chapter_complete'){
+    body=`<div class="story-complete"><div class="feature-icon">✦</div><h3>Capítulo concluído</h3><p>${esc(node.narration||'O capítulo foi encerrado. O progresso da companhia está salvo.')}</p><span class="tag tag-green">Progresso salvo</span></div>`;
+  } else return;
+  const key=[state.activeCampaign.id,narrative.node_key,stage,segmentIndex,seg.ack_count,seg.segments_complete,status.vote_count,JSON.stringify(status.vote_counts||{}),tieKey(state.tieBreakStatus)].join(':');
+  if(state.lastStoryPopupKey===key) return;
+  state.lastStoryPopupKey=key;
+  openModal(`<div class="modal-kicker">Mestre Virtual · ${esc(node.location||'Aethra')}</div><h2>${esc(node.title||'A aventura continua')}</h2>${body}`,true);
+}
+function tieKey(tie){return tie?`${tie.tie_round||0}-${(tie.rolls||[]).length}-${tie.next_user_id||''}`:'none';}
 
 function renderSessionPanel() {
   const campaign = state.activeCampaign;
@@ -1375,43 +1660,52 @@ async function setCampaignCompletion(action) {
   showToast(action==='complete'?'Campanha concluída. O histórico e os salvamentos foram preservados.':'Campanha reaberta e pausada. O anfitrião pode iniciar uma nova sessão.');
 }
 
-function renderLobby() {
-  const campaign = state.activeCampaign;
-  const isHost = campaign.created_by === state.user.id;
-  const code = campaign.code;
-  const memberRows = state.members.map(m => {
-    const summary = m.character_summary || {};
-    const portrait = portraitFor(summary.class_key);
-    return `<div class="member-row"><img src="${esc(portrait)}" alt=""><div><strong>${esc(summary.name || 'Aventureiro')}</strong><small>${esc(className(summary.class_key))} · Nível ${Number(summary.level || 1)}</small></div><span class="tag ${m.role === 'host' ? 'tag-green' : ''}">${m.role === 'host' ? 'Anfitrião' : 'Jogador'}</span>${isHost && ['active','paused'].includes(campaign.status) ? `<button class="button button-outline button-small" data-action="open-xp-award" data-id="${m.character_id}">Conceder XP</button>` : ''}</div>`;
+function renderCompanyRoster() {
+  const rows=state.members.map(m=>{
+    const c=m.character_summary||{};
+    return `<article class="company-member-card"><div class="company-member-miniature"><img src="${esc(c.class_key?miniatureFor(c.class_key):'./assets/portraits/hero-navigator.webp')}" alt="Miniatura ${esc(className(c.class_key))}"></div><div class="company-member-info"><strong>${esc(c.name||'Aventureiro sem ficha')}</strong><span>${esc(className(c.class_key))} · Nível ${Number(c.level||1)}</span><small>${m.role==='host'?'Anfitrião':'Integrante'}</small></div></article>`;
   }).join('');
-  const onlineCount = state.online.length;
-  app.innerHTML = `
-    <div class="dashboard-head"><div><a href="#" class="dice-lab-link" data-action="back-dashboard">← Voltar ao salão</a><div class="eyebrow" style="margin-top:13px">Sala da companhia</div><h1>${esc(campaign.title)}</h1><p>Campanha criada em ${formatDate(campaign.created_at)}.</p></div><div class="dashboard-actions"><button class="button button-outline" data-action="copy-code">Copiar convite</button>${isHost ? `<button class="button button-danger" data-action="delete-campaign">Excluir campanha</button>` : `<button class="button button-quiet" data-action="leave-campaign">Sair da campanha</button>`}</div></div>
-    <section class="lobby-banner"><div class="eyebrow">Código de reunião</div><h1>${isHost ? 'Sua companhia está reunida.' : 'Você chegou à companhia.'}</h1><p>${isHost ? 'Compartilhe o código para que seus amigos entrem nesta sala.' : 'Aguarde o anfitrião preparar o início da aventura.'}</p><div class="lobby-meta"><span class="tag ${campaign.status === 'active' ? 'tag-green' : ''}">${campaign.status === 'active' ? 'Sessão aberta' : campaign.status === 'paused' ? 'Sessão pausada' : campaign.status === 'completed' ? 'Concluída' : 'Aguardando início'}</span><span class="tag">${state.members.length}/6 aventureiros</span><span class="tag">${onlineCount} conectado(s) agora</span></div><div class="copy-row" style="margin-top:19px"><div class="code-display">${esc(code)}</div><button class="button button-primary" data-action="copy-code">Copiar código</button></div></section>
-    ${renderWaitingRoomPanel()}
-    ${renderSessionPanel()}
-    ${renderCampaignControlPanel()}
-    <div class="lobby-columns">
-      <section class="panel"><div class="panel-title"><div><h2>Integrantes da companhia</h2><small>Personagens registrados nesta campanha</small></div><span class="tag">${state.members.length} / 6</span></div>${memberRows || '<div class="empty-state">Nenhum integrante registrado.</div>'}</section>
-      <section class="panel"><div class="panel-title"><div><h2>Estado da campanha</h2><small>Controle do anfitrião</small></div></div>
-        <div class="notice">${campaign.status === 'active' ? 'A campanha está aberta. O Mestre Virtual pode conduzir a narrativa e os sistemas compartilhados.' : campaign.status === 'paused' ? 'A campanha está pausada. O progresso fica salvo e pode ser retomado pelo anfitrião.' : campaign.status === 'completed' ? 'A campanha foi concluída. O histórico permanece disponível.' : 'A sala está pronta para receber os jogadores.'}</div>
-        <div style="margin-top:17px"><small style="color:#93866e;line-height:1.7">Anfitrião: ${esc(getDisplayName())}<br>Autoridade da sala: funções seguras do Supabase<br>Sincronização: Supabase Realtime</small></div>
-      </section>
-    </div>
-    ${renderStoryPanel()}
-    ${renderTargetedPromptPanel()}
-    ${renderQuestPanel()}
-    ${renderExplorationPanel()}
-    ${renderCombatPanel()}
-  `;
+  return `<section class="panel company-hub"><div class="panel-title"><div><div class="eyebrow">Central da Companhia</div><h2>${esc(state.activeCampaign?.title||'Companhia')}</h2><small>Todos os integrantes e seus aventureiros</small></div><span class="tag">${state.members.length}/6</span></div><div class="company-member-grid">${rows||'<p class="muted-copy">Aguardando integrantes.</p>'}</div></section>`;
+}
+
+function renderCampaignRoom() {
+  const campaign=state.activeCampaign;
+  const isHost=campaign.created_by===state.user.id;
+  const storyStarted=Boolean(state.storyStatus?.started);
+  const paused=campaign.status==='paused';
+  const completed=campaign.status==='completed';
+  const combatActive=state.combatStatus?.started && state.combatStatus?.status==='active';
+  return `<div class="campaign-room-v22">
+    <div class="campaign-room-top"><div><a href="#" class="dice-lab-link" data-action="back-dashboard">← Voltar para Campanha</a><div class="eyebrow">Área dedicada da campanha</div><h1>${esc(campaign.title)}</h1><p>${esc(campaign.code)} · ${paused?'Pausada':completed?'Concluída':'Em andamento'}</p></div><div class="campaign-room-top-actions"><button class="button button-outline button-small" data-action="copy-code">Copiar convite</button><button class="icon-button" type="button" data-action="settings" aria-label="Configurações">⚙</button></div></div>
+    ${isHost?`<section class="host-control-surface"><div class="eyebrow">Área exclusiva do anfitrião</div><h2>Central da Sessão</h2><p>Pause, retome, encerre a sessão e cuide dos salvamentos da companhia.</p>${renderSessionPanel()}${renderCampaignControlPanel()}</section>`:''}
+    ${renderCompanyRoster()}
+    <section class="panel campaign-adventure-panel"><div class="eyebrow">Campanha</div>${!storyStarted?`<h2>A companhia está reunida.</h2><p>${isHost?'Quando estiver pronto, inicie a aventura. O Mestre Virtual apresentará a história em etapas.':'Aguardando o anfitrião iniciar a aventura.'}</p>${isHost?`<button class="button button-primary button-large" data-action="start-story" ${paused||completed?'disabled':''}>✦ Iniciar Aventura</button>`:'<div class="notice">A aventura começará quando o anfitrião clicar em Iniciar Aventura.</div>'}`:`<h2>${esc(state.storyStatus?.narrative?.chapter_title||'A aventura está em andamento')}</h2><p>${esc(state.storyStatus?.node?.title||'O Mestre Virtual está conduzindo a companhia.')}</p><div class="campaign-adventure-actions">${combatActive?'<button class="button button-primary" data-action="open-combat-board">Abrir tabuleiro de combate</button>':''}<span class="tag ${paused?'tag-muted':'tag-green'}">${paused?'Sessão pausada':'Mestre Virtual ativo'}</span></div>`}</section>
+    ${storyStarted && !combatActive ? renderExplorationPanel() : ''}
+    ${combatActive?`<section class="panel combat-launch-panel"><div><div class="eyebrow">Combate em andamento</div><h2>O tabuleiro está pronto</h2><p>O tabuleiro compartilhado abre automaticamente para os integrantes. Se precisar, você pode abri-lo novamente.</p></div><button class="button button-primary" data-action="open-combat-board">Abrir tabuleiro</button></section>`:''}
+    <details class="campaign-tools-details"><summary>Diário, missões e outras ferramentas</summary>${renderTargetedPromptPanel()}${renderQuestPanel()}${storyStarted?renderCombatPanel():''}</details>
+  </div>`;
+}
+
+function renderLobby() {
+  const campaign=state.activeCampaign;
+  const isHost=campaign.created_by===state.user.id;
+  if (campaign.status!=='lobby') { app.innerHTML=renderCampaignRoom(); return; }
+  const onlineCount=state.online.length;
+  app.innerHTML=`<div class="waiting-room-page"><div class="campaign-room-top"><div><a href="#" class="dice-lab-link" data-action="back-dashboard">← Voltar para Campanha</a><div class="eyebrow">Sala de espera</div><h1>${esc(campaign.title)}</h1><p>Reúna sua companhia antes de iniciar a aventura.</p></div><div class="campaign-room-top-actions"><button class="button button-outline" data-action="copy-code">Copiar convite</button>${isHost?'<button class="button button-danger button-small" data-action="delete-campaign">Excluir companhia</button>':'<button class="button button-quiet button-small" data-action="leave-campaign">Sair</button>'}</div></div><section class="lobby-banner"><div class="eyebrow">Código de acesso</div><h2>${isHost?'Convide seus amigos para a companhia.':'Você entrou na companhia.'}</h2><p>${isHost?'Compartilhe o código para que os demais jogadores participem da sala de espera.':'Crie sua ficha e aguarde o anfitrião iniciar.'}</p><div class="lobby-meta"><span class="tag">${state.members.length}/6 integrantes</span><span class="tag">${onlineCount} conectado(s)</span></div><div class="copy-row"><div class="code-display">${esc(campaign.code)}</div><button class="button button-primary" data-action="copy-code">Copiar código</button></div></section>${renderWaitingRoomPanel()}${renderCompanyRoster()}</div>`;
 }
 
 function render() {
-  if (state.session && state.user) {
-    topAccount.textContent = 'Sair';
-    topAccount.dataset.action = 'sign-out';
-    if (state.activeCampaign) renderLobby(); else renderDashboard();
-  } else renderLanding();
+  const authenticated=Boolean(state.session&&state.user);
+  topAccount.textContent=authenticated?'Sair':'Entrar';
+  topAccount.dataset.action=authenticated?'sign-out':'auth-login';
+  const navRegister=$('#top-register');
+  if(navRegister) navRegister.hidden=authenticated;
+  const navCampaign=$('#nav-campaign');
+  if(navCampaign) navCampaign.textContent='Campanha';
+  if(state.activeCampaign) { renderLobby(); return; }
+  if(state.page==='library') { renderLibrary(); return; }
+  if(state.page==='campaigns') { if(authenticated) renderDashboard(); else renderLanding(); return; }
+  if(authenticated) renderDashboard(); else renderLanding();
 }
 
 async function loadDashboard() {
@@ -1419,7 +1713,7 @@ async function loadDashboard() {
   setConnection(true, 'Conectado');
   const [charactersResult, membershipsResult] = await Promise.all([
     state.client.from('characters').select('*').order('created_at', { ascending: false }),
-    state.client.from('campaign_members').select('campaign_id, role, campaign:campaigns(id,title,code,status,created_by,game_state,revision,created_at)').order('joined_at', { ascending: false })
+    state.client.from('campaign_members').select('campaign_id, role, character_id, campaign:campaigns(id,title,code,status,created_by,game_state,revision,created_at)').order('joined_at', { ascending: false })
   ]);
   if (charactersResult.error) console.error('Falha ao carregar personagens:', charactersResult.error);
   if (membershipsResult.error) console.error('Falha ao carregar campanhas:', membershipsResult.error);
@@ -1443,11 +1737,14 @@ async function fetchCampaignData(campaignId) {
   await refreshTargetedPrompts(campaignId);
   await refreshStoryStatus(campaignId);
   await refreshExplorationStatus(campaignId);
+  await refreshMapProposalStatus(campaignId);
   await refreshCombatStatus(campaignId);
+  await refreshCombatHelpRequests(campaignId);
   await refreshQuestStatus(campaignId);
   await refreshSessionStatus(campaignId);
   await refreshCampaignOverview(campaignId);
   render();
+  maybeShowTargetedPromptPopup();
 }
 
 async function refreshStoryStatus(campaignId) {
@@ -1459,6 +1756,15 @@ async function refreshStoryStatus(campaignId) {
     return;
   }
   state.storyStatus = data || { started: false };
+  state.storySegmentStatus=null; state.tieBreakStatus=null;
+  if(state.storyStatus?.started){
+    const segment=await state.client.rpc('bpa_v22_get_story_segment_status',{p_campaign_id:campaignId});
+    if(!segment.error) state.storySegmentStatus=segment.data;
+    if(state.storyStatus?.narrative?.stage==='tie_break'){
+      const tie=await state.client.rpc('bpa_v22_get_tiebreak_status',{p_campaign_id:campaignId});
+      if(!tie.error) state.tieBreakStatus=tie.data;
+    }
+  }
   maybeShowNarrativePopup();
 }
 async function refreshQuestStatus(campaignId) {
@@ -1511,7 +1817,7 @@ async function subscribeCampaign(campaignId) {
       try { await refreshQuestStatus(campaignId); render(); } catch (error) { console.error(error); }
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'bpa_campaign_prompts_v21', filter: `campaign_id=eq.${campaignId}` }, async () => {
-      try { await refreshTargetedPrompts(campaignId); render(); } catch (error) { console.error(error); }
+      try { await refreshTargetedPrompts(campaignId); render(); maybeShowTargetedPromptPopup(); } catch (error) { console.error(error); }
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'bpa_campaign_sessions_v19', filter: `campaign_id=eq.${campaignId}` }, async () => {
       try { await refreshSessionStatus(campaignId); render(); } catch (error) { console.error(error); }
@@ -1643,7 +1949,15 @@ async function submitCharacter(form) {
   if (index >= 0) state.characters[index] = saved; else state.characters.unshift(saved);
   state.characters.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   state.characterDraft = null;
-  closeModal(); render(); showToast('Ficha salva. Atributos e recursos iniciais foram calculados.');
+  if (state.activeCampaign?.status === 'lobby') {
+    const assigned = await state.client.rpc('bpa_v22_assign_lobby_character', { p_campaign_id: state.activeCampaign.id, p_character_id: saved.id });
+    if (assigned.error) throw assigned.error;
+    closeModal();
+    await fetchCampaignData(state.activeCampaign.id);
+    showToast('Ficha salva e vinculada à sala de espera. Confira os detalhes e marque Estou pronto.');
+  } else {
+    closeModal(); render(); showToast('Ficha salva. Atributos e recursos iniciais foram calculados.');
+  }
 }
 
 async function submitRollCheck(form) {
@@ -1703,7 +2017,7 @@ async function submitRollCheck(form) {
   overlay.setAttribute('aria-label', `Resultado de teste: ${naturalLabel}`);
   document.body.append(overlay);
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.1.1');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.2.0');
     await diceModule.play(overlay, {
       dice: result.rolls.map(value => ({ sides: 20, value })),
       theme: String(data.get('theme') || 'ixalan'),
@@ -1823,31 +2137,28 @@ async function submitShopPurchase(form) {
 async function submitCreateCampaign(form) {
   const data = new FormData(form);
   const button = form.querySelector('button[type="submit"]');
-  button.disabled = true; button.textContent = 'Criando sala…';
+  button.disabled = true; button.textContent = 'Criando companhia…';
   const result = await state.client.rpc('create_campaign', {
     p_title: String(data.get('title') || '').trim(),
-    p_character_id: String(data.get('character_id') || '').trim() || null
+    p_character_id: null
   });
   if (result.error) {
     $('#campaign-feedback', form).innerHTML = `<div class="notice error">${esc(result.error.message)}</div>`;
-    button.disabled = false; button.textContent = 'Criar campanha';
+    button.disabled = false; button.textContent = 'Criar companhia';
     return;
   }
   const created = Array.isArray(result.data) ? result.data[0] : result.data;
   closeModal();
   await loadDashboard();
   await openCampaign(created.campaign_id);
-  showToast(`Campanha criada. Código: ${created.invite_code}`);
+  showToast(`Companhia criada. Código: ${created.invite_code}`);
 }
 
 async function submitJoinCampaign(form) {
   const data = new FormData(form);
   const button = form.querySelector('button[type="submit"]');
   button.disabled = true; button.textContent = 'Entrando…';
-  const characterId = String(data.get('character_id') || '').trim();
-  const result = characterId
-    ? await state.client.rpc('join_campaign', { p_code: String(data.get('code') || '').trim().toUpperCase(), p_character_id: characterId })
-    : await state.client.rpc('bpa_v21_join_campaign_waiting', { p_code: String(data.get('code') || '').trim().toUpperCase() });
+  const result = await state.client.rpc('bpa_v21_join_campaign_waiting', { p_code: String(data.get('code') || '').trim().toUpperCase() });
   if (result.error) {
     $('#join-feedback', form).innerHTML = `<div class="notice error">${esc(result.error.message)}</div>`;
     button.disabled = false; button.textContent = 'Entrar na companhia';
@@ -1857,7 +2168,7 @@ async function submitJoinCampaign(form) {
   closeModal();
   await loadDashboard();
   await openCampaign(joined.campaign_id);
-  showToast(characterId ? 'Você entrou na companhia.' : 'Você entrou na sala de espera. Crie sua ficha e marque Pronto.');
+  showToast('Você entrou na sala de espera. Crie sua ficha e marque Pronto.');
 }
 
 async function checkConnectionFromSettings() {
@@ -1907,11 +2218,13 @@ async function submitPromptCreate(form) {
   const type = String(data.get('event_type') || 'vote');
   const options = type === 'vote' ? String(data.get('options') || '').split('\n').map(x=>x.trim()).filter(Boolean).map((label,i)=>({key:`choice_${i+1}`,label})) : [];
   const targetRaw = String(data.get('target_user_id') || '').trim();
-  const { error } = await state.client.rpc('bpa_v21_create_prompt', {
+  const { error } = await state.client.rpc('bpa_v22_create_prompt', {
     p_campaign_id: state.activeCampaign.id, p_event_type: type,
     p_visibility: String(data.get('visibility') || 'public'), p_target_user_id: targetRaw || null,
     p_prompt: String(data.get('prompt') || '').trim(), p_options: options,
-    p_die_sides: Number(data.get('die_sides') || 20), p_difficulty: Number(data.get('difficulty') || 10)
+    p_die_sides: Number(data.get('die_sides') || 20), p_difficulty: Number(data.get('difficulty') || 10),
+    p_attribute_label: String(data.get('attribute_label')||'').trim() || null,
+    p_skill_label: String(data.get('skill_label')||'').trim() || null
   });
   if (error) throw error;
   closeModal(); await refreshTargetedPrompts(state.activeCampaign.id); render(); showToast('Solicitação enviada pelo Mestre Virtual.');
@@ -1982,7 +2295,12 @@ async function handleAction(action, button) {
   switch (action) {
     case 'auth-login': authModal('login'); break;
     case 'auth-register': authModal('register'); break;
+    case 'top-register': authModal('register'); break;
     case 'settings': settingsModal(); break;
+    case 'navigate-home': state.page='home'; if(state.activeCampaign) await leaveActiveView(); else render(); break;
+    case 'navigate-library': state.page='library'; if(state.activeCampaign) await leaveActiveView(); else render(); break;
+    case 'navigate-campaigns': state.page='campaigns'; if(state.activeCampaign) await leaveActiveView(); else if(state.user) await loadDashboard(); else {render(); authModal('login');} break;
+    case 'open-campaign-options': state.page='campaigns'; if(!state.user) authModal('login'); else await loadDashboard(); break;
     case 'close-modal': closeModal(); break;
     case 'dismiss-roll': button.closest('.dice-overlay')?.remove(); break;
     case 'create-character': if (!state.user) authModal('register'); else createCharacterModal(); break;
@@ -2007,8 +2325,8 @@ async function handleAction(action, button) {
     case 'roll-check': await rollCheckModal(button.dataset.id, button.dataset.attribute || 'forca'); break;
     case 'create-campaign': if (!state.user) authModal('login'); else createCampaignModal(); break;
     case 'join-campaign': if (!state.user) authModal('login'); else joinCampaignModal(); break;
-    case 'open-campaign': await openCampaign(button.dataset.id); break;
-    case 'back-dashboard': if (state.channel) await state.client.removeChannel(state.channel); state.channel = null; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null; state.combatStatus = null; state.combatError = null; state.questStatus = null; state.questError = null; await loadDashboard(); break;
+    case 'open-campaign': state.page='campaigns'; await openCampaign(button.dataset.id); break;
+    case 'back-dashboard': state.page='campaigns'; if (state.channel) await state.client.removeChannel(state.channel); state.channel = null; state.activeCampaign = null; state.storyStatus = null; state.storyError = null; state.explorationStatus = null; state.explorationError = null; state.combatStatus = null; state.combatError = null; state.questStatus = null; state.questError = null; await loadDashboard(); break;
     case 'copy-code':
       try { await navigator.clipboard.writeText(state.activeCampaign.code); showToast('Código copiado. Compartilhe com os jogadores.'); }
       catch { showToast(`Código da campanha: ${state.activeCampaign.code}`); }
@@ -2018,14 +2336,15 @@ async function handleAction(action, button) {
     case 'session-start': { const {data,error}=await state.client.rpc('bpa_v19_start_session',{p_campaign_id:state.activeCampaign.id,p_title:null}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão retomada.'); break; }
     case 'lobby-ready': { const {data,error}=await state.client.rpc('bpa_v21_set_lobby_ready',{p_campaign_id:state.activeCampaign.id,p_ready:button.dataset.ready==='true'}); if(error) throw error; state.lobbyStatus=data; render(); showToast(button.dataset.ready==='true'?'Você está pronto para começar.':'Prontidão cancelada.'); break; }
     case 'assign-lobby-character': await assignLobbyCharacter(); break;
-    case 'lobby-start-campaign': { const {data,error}=await state.client.rpc('bpa_v21_start_campaign',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await fetchCampaignData(state.activeCampaign.id); showToast('Campanha iniciada! O Mestre Virtual começou a narrar.'); break; }
+    case 'delete-lobby-character': { if(!window.confirm('Excluir esta ficha? Ela será removida da sala de espera e não poderá ser recuperada.')) break; const {error}=await state.client.rpc('bpa_v22_delete_lobby_character',{p_campaign_id:state.activeCampaign.id,p_character_id:button.dataset.id}); if(error) throw error; await loadDashboard(); await fetchCampaignData(state.activeCampaign.id); showToast('Ficha excluída da sala de espera.'); break; }
+    case 'lobby-start-campaign': { const {data,error}=await state.client.rpc('bpa_v21_start_campaign',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await fetchCampaignData(state.activeCampaign.id); showToast('Sala da companhia iniciada. O anfitrião pode clicar em Iniciar Aventura quando desejar.'); break; }
     case 'session-pause': { const {data,error}=await state.client.rpc('bpa_v19_control_session',{p_campaign_id:state.activeCampaign.id,p_action:'pause',p_summary:''}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão pausada com o progresso preservado.'); break; }
     case 'session-resume': { const {data,error}=await state.client.rpc('bpa_v19_control_session',{p_campaign_id:state.activeCampaign.id,p_action:'resume',p_summary:''}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão retomada.'); break; }
     case 'session-end': { if(!window.confirm('Encerrar esta sessão? A campanha continuará salva e poderá receber uma nova sessão.')) break; const {data,error}=await state.client.rpc('bpa_v19_control_session',{p_campaign_id:state.activeCampaign.id,p_action:'end',p_summary:''}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão encerrada. A campanha permanece salva.'); break; }
     case 'session-ready': { const {data,error}=await state.client.rpc('bpa_v19_set_ready',{p_campaign_id:state.activeCampaign.id,p_ready:button.dataset.ready==='true'}); if(error) throw error; state.sessionStatus=data; render(); showToast(button.dataset.ready==='true'?'Prontidão registrada.':'Prontidão removida.'); break; }
     case 'prompt-create': openPromptCreateModal(); break;
     case 'prompt-vote': await respondToPrompt(button.dataset.promptId, button.dataset.optionKey); break;
-    case 'prompt-roll-open': { const p=state.targetedPrompts.find(item=>item.id===button.dataset.promptId); if(!p) throw new Error('Solicitação não encontrada.'); openModal(`<div class="modal-kicker">Mestre Virtual · rolagem solicitada</div><h2>Prepare seu dado D${Number(p.die_sides)}</h2><p class="modal-description">${esc(p.prompt)}</p><div class="notice">Dado: D${Number(p.die_sides)} · Dificuldade: ${Number(p.difficulty)} ou mais. Você tem sucesso ao alcançar ou superar esse resultado.</div>${p.visibility==='secret'?'<p class="prompt-secret-warning">SEGREDO — apenas você deve saber. Não diga em voz alta nem compartilhe com os demais.</p>':''}<div class="modal-actions"><button class="button button-quiet" data-action="close-modal">Cancelar</button><button class="button button-primary" data-action="prompt-roll" data-prompt-id="${p.id}">Rolar D${Number(p.die_sides)}</button></div>`); break; }
+    case 'prompt-roll-open': { const p=state.targetedPrompts.find(item=>item.id===button.dataset.promptId); if(!p) throw new Error('Solicitação não encontrada.'); openModal(`<div class="modal-kicker">Mestre Virtual · rolagem solicitada</div><h2>Prepare seu dado D${Number(p.die_sides)}</h2><p class="modal-description">${esc(p.prompt)}</p><div class="notice">Atributo: ${esc(p.attribute_label||'Atributo indicado pelo Mestre')} · Perícia: ${esc(p.skill_label||'Sem perícia adicional')} · Dado: D${Number(p.die_sides)} · CD ${Number(p.difficulty)} · resultado mínimo ${Number(p.difficulty)}.</div>${p.visibility==='secret'?'<p class="prompt-secret-warning">SEGREDO — apenas você deve saber. Não diga em voz alta nem compartilhe com os demais.</p>':''}<div class="modal-actions"><button class="button button-quiet" data-action="close-modal">Cancelar</button><button class="button button-primary" data-action="prompt-roll" data-prompt-id="${p.id}">Rolar D${Number(p.die_sides)}</button></div>`); break; }
     case 'prompt-roll': await respondToPrompt(button.dataset.promptId); break;
     case 'check-connection': await checkConnectionFromSettings(); break;
     case 'delete-account': await deleteOwnAccount(); break;
@@ -2036,7 +2355,10 @@ async function handleAction(action, button) {
     case 'campaign-restore-backup': await restoreCampaignBackup(button.dataset.backupId); break;
     case 'campaign-complete': await setCampaignCompletion('complete'); break;
     case 'campaign-reopen': await setCampaignCompletion('reopen'); break;
-    case 'start-story': await runStoryAction('bpa_start_story_v13', { p_campaign_id: state.activeCampaign.id }, 'Mestre Virtual iniciado.'); break;
+    case 'start-story': { const {error}=await state.client.rpc('bpa_v22_start_adventure',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await fetchCampaignData(state.activeCampaign.id); showToast('A aventura começou. Acompanhem a primeira parte da narrativa.'); break; }
+    case 'story-segment-ack': { const {error}=await state.client.rpc('bpa_v22_ack_story_segment',{p_campaign_id:state.activeCampaign.id,p_segment_index:Number(button.dataset.segmentIndex),p_segment_count:Number(button.dataset.segmentCount)}); if(error) throw error; await refreshStoryStatus(state.activeCampaign.id); break; }
+    case 'story-segment-skip': { const {error}=await state.client.rpc('bpa_v22_host_skip_story_segment',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await refreshStoryStatus(state.activeCampaign.id); showToast('O anfitrião avançou a leitura da narrativa.'); break; }
+    case 'story-tiebreak-roll': { const {data,error}=await state.client.rpc('bpa_v22_record_tiebreak_roll',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await fetchCampaignData(state.activeCampaign.id); if(data.status==='resolved') showToast(`Desempate concluído: ${data.maximum} no D20. A opção do jogador vencedor será seguida.`); else if(data.status==='reroll') showToast('Empate no maior resultado. Somente os jogadores empatados rolarão novamente.'); else showToast(`Você rolou ${data.roll} no D20. Aguarde os próximos jogadores.`); break; }
     case 'story-vote': { const outcome = await runStoryAction('bpa_vote_story_option_v13', { p_campaign_id: state.activeCampaign.id, p_option_key: button.dataset.optionKey }, null); showToast(outcome.status === 'auto_resolved' ? 'Todos votaram. O Mestre Virtual aplicou a opção mais votada.' : outcome.status === 'tie_break' ? 'Empate! Uma nova votação foi aberta.' : outcome.status === 'host_tiebreak' ? 'O empate persistiu. O anfitrião fará a decisão final.' : 'Seu voto foi registrado.'); break; }
     case 'resolve-story-vote': { const outcome = await runStoryAction('bpa_resolve_story_vote_v13', { p_campaign_id: state.activeCampaign.id }, null); showToast(outcome.status === 'resolved' ? 'A escolha mais votada foi aplicada.' : outcome.status === 'tie_break' ? 'Empate! Uma nova votação foi aberta.' : 'Empate persistente. O anfitrião decidirá.'); break; }
     case 'story-host-tie': await runStoryAction('bpa_resolve_story_tie_v13', { p_campaign_id: state.activeCampaign.id, p_option_key: button.dataset.optionKey }, 'Desempate resolvido.'); break;
@@ -2044,6 +2366,13 @@ async function handleAction(action, button) {
     case 'select-exploration-map': openExplorationMapModal(); break;
     case 'open-combat-encounters': openCombatEncountersModal(); break;
     case 'start-combat': await startCombat(button.dataset.encounterKey); break;
+    case 'open-combat-board': await openCombatBoardModal(); break;
+    case 'combat-open-inventory': { const id=explorationMemberCharacter(); if(!id) throw new Error('Sua ficha não está vinculada à companhia.'); await characterAdventureModal(id,'inventory'); break; }
+    case 'combat-help': openCombatHelpModal(); break;
+    case 'combat-help-respond': openCombatHelpResponseModal(button.dataset.requestId); break;
+    case 'combat-help-dismiss': await dismissCombatHelp(button.dataset.requestId); break;
+    case 'dismiss-targeted-popup': button.closest('.combat-floating-prompt')?.remove(); break;
+    case 'dismiss-combat-help-popup': button.closest('.combat-floating-help-response')?.remove(); break;
     case 'combat-action': await performCombatAction(button.dataset.combatAction, button.dataset.targetId || null, button.dataset.abilityKey || null); break;
     case 'claim-combat-rewards': await claimCombatRewards(); break;
     case 'set-exploration-map': {
@@ -2052,7 +2381,9 @@ async function handleAction(action, button) {
       state.explorationStatus = result.data; closeModal(); render(); showToast('O cenário da companhia foi atualizado.');
       break;
     }
-    case 'open-map-point': openExplorationPointModal(button.dataset.pointKey); break;
+    case 'open-map-point': await openExplorationPointModal(button.dataset.pointKey); break;
+    case 'map-proposal-vote': { const {error}=await state.client.rpc('bpa_v22_vote_map_proposal',{p_proposal_id:state.mapProposalStatus?.proposal?.id,p_vote_kind:button.dataset.voteKind,p_vote_value:button.dataset.voteValue}); if(error) throw error; await refreshMapProposalStatus(state.activeCampaign.id); showToast('Voto de interação registrado.'); break; }
+    case 'map-proposal-host-tie': { const {error}=await state.client.rpc('bpa_v22_resolve_map_action_tie',{p_proposal_id:state.mapProposalStatus?.proposal?.id,p_action_key:button.dataset.voteValue}); if(error) throw error; await fetchCampaignData(state.activeCampaign.id); showToast('Empate resolvido. A ação escolhida foi realizada.'); break; }
     case 'explore-point': await performExplorationAction(button.dataset.pointKey,button.dataset.exploreAction); break;
     case 'search-exploration-area': await performAreaSearch(); break;
     case 'npc-talk': await talkToNpc(button.dataset.npcKey); break;
@@ -2096,6 +2427,14 @@ app.addEventListener('click', async event => {
   catch (error) { console.error(error); showToast(error.message || 'Ocorreu um erro inesperado.', 'error'); }
   finally { state.busy = false; }
 });
+document.querySelector('.site-nav')?.addEventListener('click', async event => {
+  const button=event.target.closest('[data-nav-action]'); if(!button) return;
+  event.preventDefault(); const action=button.dataset.navAction;
+  try { await handleAction(action,button); } catch(error){ console.error(error); showToast(error.message||'Não foi possível abrir esta área.','error'); }
+});
+$('#top-register')?.addEventListener('click',()=>authModal('register'));
+$('#top-settings')?.addEventListener('click',()=>settingsModal());
+
 topAccount.addEventListener('click', async event => {
   const action = event.currentTarget.dataset.action || 'auth-login';
   if (action === 'sign-out') await handleAction('sign-out', event.currentTarget);
@@ -2125,7 +2464,7 @@ modalRoot.addEventListener('click', async event => {
     }
     return;
   }
-  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-choice','npc-reopen','npc-master-notes','start-combat','visit-shop','shop-sell','forge-craft','forge-upgrade','campaign-export-backup','campaign-restore-backup','story-vote','story-host-tie','resolve-story-vote','advance-story','start-story','lobby-ready','assign-lobby-character','lobby-start-campaign','prompt-create','prompt-vote','prompt-roll-open','prompt-roll','check-connection','delete-account','session-start','session-pause','session-resume','session-end','session-ready','session-note','campaign-create-backup','campaign-backups','campaign-complete','campaign-reopen'].includes(action)) {
+  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','map-proposal-vote','map-proposal-host-tie','story-segment-ack','story-segment-skip','story-tiebreak-roll','open-combat-board','combat-open-inventory','combat-help','combat-help-respond','combat-help-dismiss','dismiss-targeted-popup','dismiss-combat-help-popup','delete-lobby-character','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-choice','npc-reopen','npc-master-notes','start-combat','visit-shop','shop-sell','forge-craft','forge-upgrade','campaign-export-backup','campaign-restore-backup','story-vote','story-host-tie','resolve-story-vote','advance-story','start-story','combat-open-inventory','combat-help','combat-help-respond','lobby-ready','assign-lobby-character','lobby-start-campaign','prompt-create','prompt-vote','prompt-roll-open','prompt-roll','check-connection','delete-account','session-start','session-pause','session-resume','session-end','session-ready','session-note','campaign-create-backup','campaign-backups','campaign-complete','campaign-reopen'].includes(action)) {
     if (state.busy) return;
     state.busy = true;
     try { await handleAction(action, actionTarget); } catch (error) { console.error(error); showToast(error.message || 'Não foi possível concluir a operação.', 'error'); }
@@ -2204,6 +2543,8 @@ modalRoot.addEventListener('submit', async event => {
       case 'create-campaign': await submitCreateCampaign(form); break;
       case 'join-campaign': await submitJoinCampaign(form); break;
       case 'session-note': await submitSessionNote(form); break;
+      case 'combat-help': await submitCombatHelp(form); break;
+      case 'combat-help-response': await submitCombatHelpResponse(form); break;
       case 'backup-create': { const data=new FormData(form); await createCampaignBackup(String(data.get('label')||'Salvamento manual')); await openBackupManagerModal(); break; }
     }
   } catch (error) { console.error(error); showToast(error.message || 'Não foi possível concluir a operação.', 'error'); }

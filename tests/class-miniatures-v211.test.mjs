@@ -91,8 +91,8 @@ test('novas imagens oficiais são padrão e substituições do Storage são opci
   assert.match(app, /Imagens oficiais das classes ativadas/);
 });
 
-test('versão publicada e cache busting apontam para v2.1.1', () => {
-  assert.match(html, /v2\.1\.1/);
-  assert.match(html, /styles\.css\?v=2\.1\.1/);
-  assert.match(html, /app\.js\?v=2\.1\.1/);
+test('miniaturas v2.1.1 permanecem compatíveis na versão publicada v2.2.0', () => {
+  assert.match(html, /v2\.2\.0/);
+  assert.match(html, /styles\.css\?v=2\.2\.0/);
+  assert.match(html, /app\.js\?v=2\.2\.0/);
 });

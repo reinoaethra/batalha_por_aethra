@@ -8,9 +8,9 @@ const characterRules = await readFile(new URL('assets/js/character-rules.js', ro
 const sql = await readFile(new URL('supabase/migration-v2.1.0.sql', root), 'utf8');
 const edge = await readFile(new URL('supabase/functions/delete-account/index.ts', root), 'utf8');
 
-test('v2.1 permite criar campanha antes da ficha e exige prontidão na sala de espera', () => {
-  assert.match(app, /SEU PERSONAGEM \(OPCIONAL\)/);
-  assert.match(app, /Criar ficha na sala de espera/);
+test('v2.2 mantém a criação de campanha antes da ficha e exige prontidão na sala de espera', () => {
+  assert.match(app, /NOME DA COMPANHIA/);
+  assert.match(app, /Criar ficha na sala de espera|Você também poderá criar sua ficha na sala de espera/);
   assert.match(sql, /create or replace function public\.create_campaign\(p_title text, p_character_id uuid default null\)/);
   assert.match(sql, /alter table public\.campaign_members alter column character_id drop not null/);
   assert.match(sql, /todos devem criar ou selecionar/iu);

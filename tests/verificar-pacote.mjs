@@ -48,7 +48,9 @@ const required = [
   'assets/classes/druida/profile.jpg', 'assets/classes/druida/miniature.png',
   'GUIA-DE-ATUALIZACAO-V2.1.1.md', 'CHECKLIST-PUBLICACAO-V2.1.1.md',
   'NOTAS-DE-LANCAMENTO-V2.1.1.md', 'docs/INTEGRACAO-MINIATURAS-CLASSES-V2.1.1.md',
-  'tests/class-miniatures-v211.test.mjs'
+  'tests/class-miniatures-v211.test.mjs',
+  'supabase/migration-v2.2.0.sql', 'GUIA-DE-ATUALIZACAO-V2.2.0.md', 'CHECKLIST-PUBLICACAO-V2.2.0.md',
+  'NOTAS-DE-LANCAMENTO-V2.2.0.md', 'docs/NOVA-EXPERIENCIA-MESTRE-VIRTUAL-V2.2.0.md', 'tests/v22-experience.test.mjs'
 ];
 for (const file of required) await access(join(root, file));
 const app = await readFile(join(root, 'app.js'), 'utf8');
@@ -62,7 +64,7 @@ assert.match(app, /character_rolls/);
 assert.match(app, /data-attribute-change/);
 assert.match(app, /data-character-class/);
 assert.match(app, /mode: result\.mode/);
-assert.match(app, /aethra-dice-3d\.js\?v=2\.1\.1/);
+assert.match(app, /aethra-dice-3d\.js\?v=2\.2\.0/);
 assert.match(app, /bpa_award_xp_v12/);
 assert.match(app, /bpa_unlock_ability_v12/);
 assert.match(app, /bpa_purchase_item_v12/);
@@ -79,10 +81,10 @@ assert.match(migration, /character_rolls_select_own/i);
 assert.match(migration, /character_rolls_insert_own/i);
 assert.match(migration, /create or replace function public\.join_campaign/i);
 assert.match(migration, /duelista.*artifice/s);
-assert.match(readme, /v2\.1\.1/i);
+assert.match(readme, /v2\.2\.0/i);
 assert.match(readme, /biblioteca de livros/i);
 assert.match(readme, /biblioteca de livros/i);
-assert.match(html, /v2\.1\.1/);
+assert.match(html, /v2\.2\.0/);
 assert.doesNotMatch(app + sql + migration, /service_role\s*[:=]/i);
 const stl = (await readdir(join(root, 'assets/dice'))).filter(file => file.endsWith('.stl'));
 assert.equal(stl.length, 4, 'A biblioteca deve conter os quatro modelos STL herdados.');
@@ -95,7 +97,7 @@ assert.match(progressionSql, /bpa_equip_item_v12/);
 assert.match(progressionSql, /from public\.characters c where c\.id=p_character_id for update/i);
 assert.match(progressionSql, /bpa_use_consumable_v12[\s\S]*?character_summary/i);
 assert.match(progressionSql, /security definer/i);
-assert.match(app, /bpa_start_story_v13/);
+assert.match(app, /bpa_v22_start_adventure/);
 assert.match(app, /bpa_vote_story_option_v13/);
 assert.match(app, /bpa_resolve_story_vote_v13/);
 assert.match(app, /bpa_advance_story_scene_v13/);
@@ -103,6 +105,7 @@ assert.match(narrativeSql, /create or replace function public\.bpa_start_story_v
 assert.match(narrativeSql, /create or replace function public\.bpa_vote_story_option_v13/i);
 assert.match(narrativeSql, /create or replace function public\.bpa_resolve_story_vote_v13/i);
 assert.match(narrativeSql, /create or replace function public\.bpa_advance_story_scene_v13/i);
+assert.match(await readFile(join(root, 'supabase/migration-v2.2.0.sql'), 'utf8'), /bpa_start_story_v13/);
 assert.match(narrativeSql, /security definer/i);
 assert.match(narrativeSql, /from public,anon,authenticated/i);
 assert.match(narrativeSql, /auto_resolved/);
@@ -195,3 +198,8 @@ assert.match(app,/renderCampaignControlPanel/); assert.match(app,/campaign-creat
 assert.match(backupSql,/snapshot->>'campaign_id'\)::uuid is distinct from p_campaign_id/);
 assert.match(backupSql,/v_new_session/); assert.match(backupSql,/jsonb_typeof\(p_snapshot->'campaign'\)/);
 console.log('OK: Central da Campanha v2.0.0, snapshots, exportação, importação e restauração conferidos.');
+const v22Sql = await readFile(join(root, 'supabase/migration-v2.2.0.sql'), 'utf8');
+for (const fn of ['bpa_v22_assign_lobby_character','bpa_v22_delete_lobby_character','bpa_v22_start_adventure','bpa_v22_ack_story_segment','bpa_v22_record_tiebreak_roll','bpa_v22_create_map_proposal','bpa_v22_vote_map_proposal','bpa_v22_request_combat_help','bpa_v22_respond_combat_help','bpa_v22_respond_combat_help_full','bpa_v22_create_prompt','bpa_v22_get_prompts']) assert.ok(v22Sql.includes('create or replace function public.' + fn), 'RPC v2.2 ausente: ' + fn);
+for (const action of ['start-story','story-segment-ack','story-tiebreak-roll','map-proposal-vote','combat-help','prompt-roll-open']) assert.ok(app.includes("'" + action + "'"), 'Ação v2.2 ausente: ' + action);
+assert.match(app,/renderLanding\(\)/); assert.match(app,/renderLibrary\(\)/); assert.match(app,/Central da Sessão/); assert.match(app,/Central da Companhia/);
+console.log('OK: nova experiência v2.2.0, narrativa segmentada, desempate D20, mapa contextual e solicitações do Mestre conferidos.');
