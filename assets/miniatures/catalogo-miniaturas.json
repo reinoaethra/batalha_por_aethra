@@ -139,5 +139,80 @@
       "name": "Edrik Sem-Sombra",
       "miniature": "./assets/miniatures/npcs/npc-edrik-sem-sombra.png"
     }
-  ]
+  ],
+  "class_art_v211": [
+    {
+      "class_key": "guardiao",
+      "display_name": "Guerreiro",
+      "presentation_gender": "masculina",
+      "profile": "./assets/classes/guardiao/profile.jpg",
+      "miniature": "./assets/classes/guardiao/miniature.png",
+      "miniature_format": "image/png",
+      "transparent_background": true
+    },
+    {
+      "class_key": "paladino",
+      "display_name": "Paladino",
+      "presentation_gender": "masculina",
+      "profile": "./assets/classes/paladino/profile.jpg",
+      "miniature": "./assets/classes/paladino/miniature.png",
+      "miniature_format": "image/png",
+      "transparent_background": true
+    },
+    {
+      "class_key": "arcanista",
+      "display_name": "Arcano",
+      "presentation_gender": "masculina",
+      "profile": "./assets/classes/arcanista/profile.jpg",
+      "miniature": "./assets/classes/arcanista/miniature.png",
+      "miniature_format": "image/png",
+      "transparent_background": true
+    },
+    {
+      "class_key": "explorador",
+      "display_name": "Patrulheiro",
+      "presentation_gender": "feminina",
+      "profile": "./assets/classes/explorador/profile.jpg",
+      "miniature": "./assets/classes/explorador/miniature.png",
+      "miniature_format": "image/png",
+      "transparent_background": true
+    },
+    {
+      "class_key": "duelista",
+      "display_name": "Assassino",
+      "presentation_gender": "feminina",
+      "profile": "./assets/classes/duelista/profile.jpg",
+      "miniature": "./assets/classes/duelista/miniature.png",
+      "miniature_format": "image/png",
+      "transparent_background": true
+    },
+    {
+      "class_key": "oraculo",
+      "display_name": "Clérigo",
+      "presentation_gender": "feminina",
+      "profile": "./assets/classes/oraculo/profile.jpg",
+      "miniature": "./assets/classes/oraculo/miniature.png",
+      "miniature_format": "image/png",
+      "transparent_background": true
+    },
+    {
+      "class_key": "artifice",
+      "display_name": "Invocador",
+      "presentation_gender": "masculina",
+      "profile": "./assets/classes/artifice/profile.jpg",
+      "miniature": "./assets/classes/artifice/miniature.png",
+      "miniature_format": "image/png",
+      "transparent_background": true
+    },
+    {
+      "class_key": "druida",
+      "display_name": "Druida",
+      "presentation_gender": "feminina",
+      "profile": "./assets/classes/druida/profile.jpg",
+      "miniature": "./assets/classes/druida/miniature.png",
+      "miniature_format": "image/png",
+      "transparent_background": true
+    }
+  ],
+  "class_art_note_v211": "Novas imagens padrão das oito classes. Os arquivos PNG são tokens 2D com aparência tridimensional; não são malhas 3D editáveis."
 }
