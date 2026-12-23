@@ -1,41 +1,37 @@
-# Batalha por Aethra — v2.2.0
+# Batalha por Aethra — v2.3.0
 
 Plataforma de RPG cooperativo de fantasia para GitHub Pages e Supabase, conduzida por um Mestre Virtual determinístico baseado em cenas, regras, condições e eventos cadastrados.
 
-## O que muda na v2.2.0
+## O que muda na v2.3.0
 
-- Página pública com Início, Biblioteca, Campanha, Entrar, Cadastre-se e Configurações.
-- Biblioteca organizada em Bestiário, NPCs, Classes, Reinos, Raças e Plataforma; os livros serão adicionados em uma etapa editorial posterior.
-- Criação de campanha por **Nome da Companhia** e entrada por código.
-- Sala de espera para vincular/editar/excluir fichas e marcar prontidão; o anfitrião só inicia quando todos os integrantes tiverem ficha e estiverem prontos.
-- Início da sessão separado de **Iniciar Aventura**.
-- Central da Sessão exclusiva ao anfitrião e Central da Companhia visível a todos.
-- Narrativa dividida em trechos com confirmação coletiva para continuar.
-- Votações com contagem de escolhas; empate narrativo resolvido por rolagem D20 sequencial de todos os integrantes, com nova rolagem apenas entre os empatados no maior resultado.
-- Chamados especiais do Mestre para votação ou rolagem com D4, D6, D8, D10, D12, D20 e D100, incluindo atributo, perícia, dificuldade e visibilidade pública ou secreta.
-- Propostas de interação em pontos do mapa: aprovação da companhia e votação da ação.
-- Pedidos de ajuda durante o combate, com resposta privada do anfitrião ao jogador solicitante.
-- Bloqueio de alterações de identidade da ficha depois que a campanha começa.
+- Catálogo organizado em quatro raridades: Comum, Raro, Épico e Lendário. Registros antigos `uncommon` são migrados para `common` sem remover itens do inventário.
+- Novos equipamentos, materiais e consumíveis raros, épicos e lendários, com desbloqueio progressivo por nível nas lojas e receitas de forja.
+- O nível mínimo é filtrado na interface e validado novamente pelas funções de compra e fabricação no Supabase.
+- Prólogo do Capítulo I: a guerra entre a divindade e o dragão ancestral, o chamado dos escolhidos nos cinco reinos e a viagem da companhia até a Estrada de Eldoria. A sequência leva ao primeiro ponto de votação já existente.
+- Dado 3D em sobreposição transparente, acima das janelas e sem mesa/base visual; o resultado aparece depois que a animação termina.
+- D100 animado por dois D10. Os temas Runas de Aethra e Numerais Élficos continuam disponíveis.
+- Ajustes de configuração, sala de espera, miniaturas, contraste das votações, aprovação automática do proponente do mapa e botão de excluir campanha.
 
 ## Instalação
 
-1. Faça backup do repositório e do projeto Supabase.
-2. Confirme que o banco está atualizado até a v2.1.1 (incluindo migrações anteriores e o seed privado dos NPCs v1.4.0).
-3. No SQL Editor do projeto **Batalha por Aethra**, execute uma única vez `supabase/migration-v2.2.0.sql`.
-4. Extraia este pacote e mescle o conteúdo da pasta `Batalha-por-Aethra-v2.2.0` na raiz do repositório GitHub Pages.
-5. Preserve seu `config.js` já configurado. Ele não é incluído neste pacote.
-6. Publique e recarregue o site com `Ctrl + F5`.
+1. Faça backup do banco e do repositório.
+2. Confirme que o banco está atualizado até a v2.2.0.
+3. No SQL Editor do projeto **Batalha por Aethra**, execute uma única vez `supabase/migration-v2.3.0.sql`.
+4. Extraia este pacote e mescle o conteúdo da pasta `Batalha-por-Aethra-v2.3.0` na raiz do repositório GitHub Pages.
+5. Preserve seu `config.js`; ele não é incluído no pacote.
+6. Publique e atualize o navegador com `Ctrl + F5`.
 
-Consulte `GUIA-DE-ATUALIZACAO-V2.2.0.md` e `CHECKLIST-PUBLICACAO-V2.2.0.md` antes de instalar.
+Consulte `GUIA-DE-ATUALIZACAO-V2.3.0.md` e `CHECKLIST-PUBLICACAO-V2.3.0.md` para as etapas detalhadas.
 
-## Requisitos e limites
+## Compatibilidade e limites
 
-- O site é estático e pode ser publicado no GitHub Pages. A autenticação, persistência, regras de autorização e sincronização dependem do Supabase.
-- O Mestre Virtual **não é IA generativa**. Ele executa conteúdo narrativo e consequências estruturadas no banco de dados.
-- A v2.2.0 contextualiza os pontos do mapa e mantém o tabuleiro de combate compartilhado existente. Não adiciona ainda movimentação tática em grade com coordenadas, alcance calculado por células ou linha de visão.
-- A biblioteca de livros permanece organizada por categorias, com espaços reservados até a produção dos PDFs.
-- A exclusão de conta depende da Edge Function segura `delete-account`, instalada na v2.1.0. Não publique credenciais administrativas.
+- Atualização incremental sobre a v2.2.0. Não execute novamente migrações anteriores.
+- Campanhas que já iniciaram a narrativa permanecem no nó atual. O prólogo atualizado é utilizado por novas campanhas e campanhas cuja aventura ainda não foi iniciada.
+- O site é estático e pode ser publicado no GitHub Pages. Autenticação, persistência, validação e sincronização dependem do Supabase.
+- O Mestre Virtual não é IA generativa: ele executa cenas, escolhas e consequências estruturadas no banco.
+- O tabuleiro compartilhado permanece disponível, mas esta versão não acrescenta movimentação tática livre por células, alcance geométrico ou linha de visão.
+- A biblioteca de livros continua organizada por categorias; os livros PDF serão produzidos em etapa editorial posterior.
 
 ## Testes
 
-Execute `npm run check` em um ambiente com Node.js. Os testes locais não substituem a validação no projeto Supabase real nem os testes multiusuário no navegador.
+Execute `npm run check` em um ambiente com Node.js. Os testes locais não substituem a execução da migração no Supabase nem os testes multiusuário no navegador.

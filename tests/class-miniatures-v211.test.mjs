@@ -84,15 +84,14 @@ test('painel de combate renderiza miniatura individual por classe', () => {
   assert.match(css, /\.combat-player-figure\{[^}]*align-items:flex-end/s);
 });
 
-test('novas imagens oficiais são padrão e substituições do Storage são opcionais', () => {
-  assert.match(app, /localStorage\.getItem\('bpa\.class-art\.use-custom\.v211'\) === 'true'/);
-  assert.match(app, /<input id="settings-class-art-use-custom" type="checkbox"/);
-  assert.match(app, /localStorage\.setItem\('bpa\.class-art\.use-custom\.v211', 'true'\)/);
-  assert.match(app, /Imagens oficiais das classes ativadas/);
+test('as imagens oficiais são a única fonte visual das classes e não há opção de imagem personalizada', () => {
+  assert.match(app, /function classArtUrl\(key, kind = 'profile'\)/);
+  assert.match(app, /CLASS_ART_DEFAULTS\[key\]\?\.\[kind\]/);
+  assert.doesNotMatch(app, /settings-class-art-use-custom|data-class-art-upload|Imagens personalizadas das classes/);
 });
 
-test('miniaturas v2.1.1 permanecem compatíveis na versão publicada v2.2.0', () => {
-  assert.match(html, /v2\.2\.0/);
-  assert.match(html, /styles\.css\?v=2\.2\.0/);
-  assert.match(html, /app\.js\?v=2\.2\.0/);
+test('miniaturas v2.1.1 permanecem compatíveis na versão publicada v2.3.0', () => {
+  assert.match(html, /v2\.3\.0/);
+  assert.match(html, /styles\.css\?v=2\.3\.0/);
+  assert.match(html, /app\.js\?v=2\.3\.0/);
 });

@@ -23,13 +23,11 @@ test('as classes preservam chaves internas e mostram os oito nomes pedidos', () 
   assert.match(app, /class-choice-eight/);
 });
 
-test('imagens de perfil e miniatura podem ser carregadas separadamente por classe', () => {
-  assert.match(app, /data-class-art-upload/);
-  assert.match(app, /data-art-type="profile"/);
-  assert.match(app, /data-art-type="miniature"/);
-  assert.match(sql, /create table if not exists public\.bpa_class_art_v21/);
-  assert.match(sql, /bpa-class-art-v21/);
-  assert.match(sql, /storage\.foldername\(name\)\)\[1\]=auth\.uid\(\)::text/);
+test('as imagens oficiais de perfil e miniatura são distribuídas com a plataforma', () => {
+  assert.match(app, /assets\/classes\/\$\{item\.id\}\/profile\.jpg/);
+  assert.match(app, /assets\/classes\/\$\{item\.id\}\/miniature\.png/);
+  assert.doesNotMatch(app, /data-class-art-upload|settings-class-art-use-custom|Imagens personalizadas das classes/);
+  assert.match(sql, /create table if not exists public\.bpa_class_art_v21/); // legado preservado, sem UI de upload
 });
 
 test('Clérigo possui cura própria, cura de aliados e ressurreição protegidas', () => {
@@ -53,10 +51,10 @@ test('popups e decisões narrativas podem acionar votos dentro da janela modal',
   }
 });
 
-test('configurações ligam conexão, upload de artes, tema pessoal e exclusão de conta', () => {
+test('configurações ligam conexão, tema pessoal e exclusão de conta sem upload de artes', () => {
   for (const action of ['check-connection','delete-account']) assert.ok(app.includes(`data-action="${action}"`), action);
   assert.match(app, /bpa\.dice\.theme\.v1/);
-  assert.match(app, /uploadClassArt/);
+  assert.doesNotMatch(app, /uploadClassArt|data-class-art-upload|Imagens personalizadas das classes/);
   assert.match(app, /functions\.invoke\('delete-account'/);
 });
 

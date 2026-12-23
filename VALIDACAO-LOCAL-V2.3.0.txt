@@ -1,0 +1,8 @@
+BATALHA POR AETHRA — V2.3.0
+
+Validação local executada com Node.js 22:
+- Sintaxe dos módulos JavaScript: aprovada.
+- Verificação estrutural do pacote: aprovada.
+- Testes automatizados: 104 aprovados, 0 falhas.
+
+Esta validação não executa a migração no projeto Supabase do usuário e não substitui o teste multiusuário no GitHub Pages.

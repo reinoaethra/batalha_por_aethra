@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-// Batalha por Aethra v2.2.0 — navegação pública, fluxo guiado e Mestre Virtual contextual.
+// Batalha por Aethra v2.3.0 — raridades, introdução narrativa, dados flutuantes e correções de interface.
 import { ATTRIBUTE_DEFS, ATTRIBUTE_KEYS, ATTRIBUTE_BUDGET, ATTRIBUTE_MIN, ATTRIBUTE_MAX, CLASS_OPTIONS, ANCESTRIES, SKILLS, PROFICIENCY_BONUS, modifier, formatModifier, validateAttributes, deriveStats, rollD20 } from './assets/js/character-rules.js';
 import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus, questProgressPercent, questStatusLabel, levelMilestoneStatus } from './assets/js/adventure-rules.js';
 import { availableStoryOptions } from './assets/js/narrative-rules.js';
@@ -70,11 +70,11 @@ const state = {
 
 async function loadExplorationAssets() {
   const [mapsResponse, npcsResponse, combatResponse, dialoguesResponse, economyResponse] = await Promise.all([
-    fetch('./assets/exploration/maps.json?v=2.2.0'),
-    fetch('./assets/npcs/catalogo-publico.json?v=2.2.0'),
-    fetch('./assets/combat/catalog-v15.json?v=2.2.0'),
-    fetch('./assets/npcs/dialogos-v16.json?v=2.2.0'),
-    fetch('./assets/economy/shops-v17.json?v=2.2.0')
+    fetch('./assets/exploration/maps.json?v=2.3.0'),
+    fetch('./assets/npcs/catalogo-publico.json?v=2.3.0'),
+    fetch('./assets/combat/catalog-v15.json?v=2.3.0'),
+    fetch('./assets/npcs/dialogos-v16.json?v=2.3.0'),
+    fetch('./assets/economy/shops-v17.json?v=2.3.0')
   ]);
   if (!mapsResponse.ok || !npcsResponse.ok || !combatResponse.ok || !dialoguesResponse.ok || !economyResponse.ok) throw new Error('Não foi possível carregar os catálogos de exploração, NPCs, combate e comércio.');
   const [mapsData, npcsData, combatData, dialoguesData, economyData] = await Promise.all([mapsResponse.json(), npcsResponse.json(), combatResponse.json(), dialoguesResponse.json(), economyResponse.json()]);
@@ -191,41 +191,37 @@ function authModal(mode = 'login') {
 function settingsModal() {
   const saved = getSavedConfig();
   const theme = localStorage.getItem('bpa.dice.theme.v1') || 'ixalan';
-  const useCustomClassArt = localStorage.getItem('bpa.class-art.use-custom.v211') === 'true';
   const themeOptions = [['ixalan','Ixalan bronze'],['aethra','Ouro de Aethra'],['obsidian','Obsidiana'],['glacial','Prata glacial'],['runes','Runas de Aethra'],['elvish','Numerais Élficos']];
-  const artRows = CLASS_OPTIONS.map(item => {
-    const profile = classArtUrl(item.id, 'profile');
-    const miniature = classArtUrl(item.id, 'miniature');
-    return `<article class="class-art-row"><div class="class-art-ident"><img src="${esc(profile)}" alt="Perfil ${esc(item.name)}"><div><strong>${esc(item.name)}</strong><small>${esc(item.role)}</small></div></div><div class="class-art-fields"><label>Imagem de perfil<input type="file" accept="image/png,image/jpeg,image/webp" data-class-art-upload data-class-key="${item.id}" data-art-type="profile"></label><label>Miniatura de corpo inteiro<input type="file" accept="image/png,image/jpeg,image/webp" data-class-art-upload data-class-key="${item.id}" data-art-type="miniature"></label></div><div class="class-art-preview"><img src="${esc(miniature)}" alt="Miniatura ${esc(item.name)}"><small>Prévia da miniatura em combate</small></div></article>`;
-  }).join('');
   openModal(`
-    <div class="modal-kicker">Configurações pessoais e da campanha</div>
-    <h2>Configurações</h2>
-    <div class="settings-section"><div class="settings-section-heading"><h3>1. Conexão</h3><small>Conecte ou teste o Supabase deste navegador.</small></div>
-      <form id="settings-form" data-form="settings" class="form-stack">
-        <div class="field"><label for="supabase-url">URL DO PROJETO</label><input id="supabase-url" name="url" type="url" required placeholder="https://seu-projeto.supabase.co" value="${esc(saved.url || SUPABASE_URL || '')}"></div>
-        <div class="field"><label for="supabase-key">CHAVE PÚBLICA (PUBLISHABLE / ANON)</label><textarea id="supabase-key" name="key" required rows="2" placeholder="sb_publishable_... ou chave anon antiga">${esc(saved.key || SUPABASE_ANON_KEY || '')}</textarea></div>
-        <div class="notice">Nunca use a chave <strong>service_role</strong> ou uma chave <strong>secret</strong> no site.</div>
-        <div id="settings-feedback"></div>
-        <div class="settings-inline-actions"><button class="button button-outline button-small" type="button" data-action="check-connection">Testar conexão</button><button class="button button-primary button-small" type="submit">Salvar / reconectar</button></div>
-      </form>
+    <div class="settings-modal-content">
+      <div class="modal-kicker">Preferências da companhia</div>
+      <h2>Configurações</h2>
+      <section class="settings-section">
+        <div class="settings-section-heading"><h3>1. Conexão</h3><small>Conecte ou teste o Supabase deste navegador.</small></div>
+        <form id="settings-form" data-form="settings" class="form-stack">
+          <div class="field"><label for="supabase-url">URL DO PROJETO</label><input id="supabase-url" name="url" type="url" required placeholder="https://seu-projeto.supabase.co" value="${esc(saved.url || SUPABASE_URL || '')}"></div>
+          <div class="field"><label for="supabase-key">CHAVE PÚBLICA (PUBLISHABLE / ANON)</label><textarea id="supabase-key" name="key" required rows="2" placeholder="sb_publishable_... ou chave anon antiga">${esc(saved.key || SUPABASE_ANON_KEY || '')}</textarea></div>
+          <div class="notice">Nunca use a chave <strong>service_role</strong> ou uma chave <strong>secret</strong> no site.</div>
+          <div id="settings-feedback"></div>
+          <div class="settings-inline-actions"><button class="button button-outline button-small" type="button" data-action="check-connection">Testar conexão</button><button class="button button-primary button-small" type="submit">Salvar / reconectar</button></div>
+        </form>
+      </section>
+      <section class="settings-section">
+        <div class="settings-section-heading"><h3>2. Dados</h3><small>O tema escolhido aparece somente para você.</small></div>
+        <div class="field"><label for="settings-dice-theme">TEMA DOS DADOS</label><select id="settings-dice-theme">${themeOptions.map(([id,label]) => `<option value="${id}" ${theme === id ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+        <p class="settings-hint">Escolha entre os temas clássicos, Runas de Aethra e Numerais Élficos. A preferência fica salva neste dispositivo.</p>
+      </section>
+      <section class="settings-section settings-danger-section">
+        <div class="settings-section-heading"><h3>3. Conta</h3><small>Remova sua conta e os dados vinculados.</small></div>
+        <p class="modal-description">A exclusão remove seus personagens, sua participação nas campanhas e as campanhas que você criou. Esta ação não pode ser desfeita.</p>
+        <button class="button button-danger" type="button" data-action="delete-account">Excluir minha conta</button>
+        <small class="field-hint">Requer a função segura <code>delete-account</code> publicada em Supabase → Edge Functions.</small>
+      </section>
+      <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Fechar</button></div>
     </div>
-    <div class="settings-section"><div class="settings-section-heading"><h3>2. Dados</h3><small>O tema escolhido é particular desta conta neste dispositivo.</small></div>
-      <div class="field"><label for="settings-dice-theme">TEMA DOS DADOS</label><select id="settings-dice-theme">${themeOptions.map(([id,label]) => `<option value="${id}" ${theme === id ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
-    </div>
-    <details class="settings-section settings-class-art"><summary>Imagens personalizadas das classes</summary><div class="settings-section-heading"><h3>Imagens das classes</h3><small>Opção avançada para enviar artes próprias.</small></div>
-      <div class="notice">As oito imagens oficiais desta atualização já acompanham o jogo. Por padrão, elas são exibidas para todos os jogadores. Você pode ativar as imagens personalizadas enviadas ao Supabase e, se desejar, substituir um retrato ou uma miniatura com PNG, JPG ou WebP (até 4 MB).</div><label class="class-art-custom-toggle"><input id="settings-class-art-use-custom" type="checkbox" ${useCustomClassArt ? 'checked' : ''}> Usar imagens personalizadas salvas no Supabase em vez das imagens oficiais</label><p class="field-hint"><a href="./docs/prompts/Batalha-por-Aethra-Prompts-IA-Perfis-das-Classes-v2.1.0.pdf" target="_blank" rel="noopener">PDF: prompts para retratos</a> · <a href="./docs/prompts/Batalha-por-Aethra-Prompts-IA-Miniaturas-3D-das-Classes-v2.1.0.pdf" target="_blank" rel="noopener">PDF: prompts para miniaturas de corpo inteiro</a></p>
-      <div class="class-art-manager">${artRows}</div>
-    </div></details>
-    <div class="settings-section settings-danger-section"><div class="settings-section-heading"><h3>3. Conta</h3><small>Remove sua conta e os dados vinculados.</small></div>
-      <p class="modal-description">A exclusão remove seus personagens, sua participação nas campanhas e as campanhas que você criou. Esta ação não pode ser desfeita.</p>
-      <button class="button button-danger" type="button" data-action="delete-account">Excluir minha conta</button>
-      <small class="field-hint">Requer a função segura <code>delete-account</code> publicada em Supabase → Edge Functions. O pacote inclui seu código e o passo a passo.</small>
-    </div>
-    <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Fechar</button></div>
   `, true);
+  modalRoot.querySelector('.modal-card')?.classList.add('settings-modal-card');
 }
-
 function createCharacterModal(characterId = null) {
   const existing = characterId ? state.characters.find(item => item.id === characterId) : null;
   const selectedClass = CLASS_OPTIONS.find(item => item.id === (existing?.class_key || 'guardiao')) || CLASS_OPTIONS[0];
@@ -419,7 +415,7 @@ async function characterAdventureModal(characterId, tab = 'abilities') {
 
 const SHOP_TYPE_LABELS = { market: 'Mercado', forge: 'Forja', apothecary: 'Boticário', relic: 'Coleção de relíquias', mining: 'Entreposto de mineração' };
 const ITEM_TYPE_LABELS = { weapon: 'Arma', armor: 'Armadura', accessory: 'Acessório', consumable: 'Consumível', material: 'Material', quest: 'Missão' };
-const RARITY_LABELS = { common: 'Comum', uncommon: 'Incomum', rare: 'Raro', epic: 'Épico', legendary: 'Lendário' };
+const RARITY_LABELS = { common: 'Comum', rare: 'Raro', epic: 'Épico', legendary: 'Lendário' };
 
 
 function itemMaterialSummary(requirements, itemMap, inventoryMap) {
@@ -439,6 +435,8 @@ async function openNpcShopModal(npcKey) {
   if (!shopInfo) throw new Error('Este NPC não possui estabelecimento nesta versão.');
   const characterId = explorationMemberCharacter();
   if (!characterId) throw new Error('Sua conta ainda não possui um personagem nesta companhia.');
+  const activeCharacter = state.characters.find(c => c.id === characterId);
+  const characterLevel = Math.max(1, Number(activeCharacter?.level || 1));
   const [shopResult, progressResult, inventoryResult, catalogResult] = await Promise.all([
     state.client.from('bpa_shops_v17').select('shop_key,npc_key,map_key,name,description,shop_type,sell_rate,buys_items').eq('shop_key',shopInfo.shopKey).eq('active', true).maybeSingle(),
     state.client.from('character_progression_v12').select('gold').eq('character_id', characterId).single(),
@@ -449,10 +447,10 @@ async function openNpcShopModal(npcKey) {
   if (failed) throw new Error(failed.error.message || 'Não foi possível carregar o estabelecimento. Confirme se a migração v1.7.0 foi executada.');
   const shop = shopResult.data;
   if (!shop || shop.map_key !== state.explorationStatus.active_map_key) throw new Error('Este comerciante não está no cenário atual.');
-  const stockResult = await state.client.from('bpa_shop_stock_v17').select('item_key,unit_price,stock_quantity,min_level').eq('shop_key', shop.shop_key).eq('active', true).order('unit_price');
+  const stockResult = await state.client.from('bpa_shop_stock_v17').select('item_key,unit_price,stock_quantity,min_level').eq('shop_key', shop.shop_key).eq('active', true).lte('min_level', characterLevel).order('unit_price');
   if (stockResult.error) throw stockResult.error;
   const recipeResult = shop.shop_type === 'forge'
-    ? await state.client.from('bpa_forge_recipes_v17').select('recipe_key,name,description,result_item_key,result_quantity,gold_cost,required_materials,min_level,sort_order').eq('shop_key', shop.shop_key).eq('active', true).order('sort_order')
+    ? await state.client.from('bpa_forge_recipes_v17').select('recipe_key,name,description,result_item_key,result_quantity,gold_cost,required_materials,min_level,sort_order').eq('shop_key', shop.shop_key).eq('active', true).lte('min_level', characterLevel).order('sort_order')
     : { data: [], error: null };
   if (recipeResult.error) throw recipeResult.error;
   state.shopContext = { npcKey, shopKey: shop.shop_key, characterId };
@@ -461,15 +459,15 @@ async function openNpcShopModal(npcKey) {
   const stockCards = (stockResult.data || []).map(stock => {
     const item = itemMap.get(stock.item_key);
     if (!item) return '';
-    const compatible = !item.class_key || item.class_key === state.characters.find(c => c.id === characterId)?.class_key;
-    const enoughLevel = Number(state.characters.find(c => c.id === characterId)?.level || 1) >= Number(stock.min_level || 1);
+    const compatible = !item.class_key || item.class_key === activeCharacter?.class_key;
+    const enoughLevel = characterLevel >= Number(stock.min_level || 1);
     const stockLabel = stock.stock_quantity === null ? 'Estoque contínuo' : `${stock.stock_quantity} disponível(is)`;
     const stockEmpty = stock.stock_quantity !== null && Number(stock.stock_quantity) === 0;
     const alreadyOwnsGear = Boolean(item.slot_key && inventoryMap.has(item.item_key));
     const disabled = !compatible || !enoughLevel || alreadyOwnsGear || stockEmpty;
-    const reason = !compatible ? 'Incompatível com sua classe' : !enoughLevel ? `Requer nível ${stock.min_level}` : alreadyOwnsGear ? 'Você já possui este equipamento' : stockEmpty ? 'Sem estoque' : stockLabel;
+    const reason = !compatible ? 'Incompatível com sua classe' : alreadyOwnsGear ? 'Você já possui este equipamento' : stockEmpty ? 'Sem estoque' : stockLabel;
     return `<article class="economy-item-card"><div class="economy-item-top"><span class="tag">${ITEM_TYPE_LABELS[item.item_type] || item.item_type}</span><span class="rarity rarity-${item.rarity}">${RARITY_LABELS[item.rarity] || item.rarity}</span></div><h4>${esc(item.name)}</h4><p>${esc(item.description)}</p><div class="economy-item-meta"><strong>${formatXp(stock.unit_price)} moedas</strong><small>${esc(reason)}</small></div><form data-form="shop-purchase" class="economy-buy-form"><input type="hidden" name="character_id" value="${characterId}"><input type="hidden" name="shop_key" value="${esc(shop.shop_key)}"><input type="hidden" name="npc_key" value="${esc(npcKey)}"><input type="hidden" name="item_key" value="${esc(item.item_key)}"><label>Quantidade <input type="number" name="quantity" min="1" max="20" value="1" ${disabled ? 'disabled' : ''}></label><button class="button button-primary button-small" type="submit" ${disabled ? 'disabled' : ''}>Comprar</button></form></article>`;
-  }).join('') || '<p class="muted-copy">Este estabelecimento não possui mercadorias cadastradas.</p>';
+  }).join('') || `<p class="muted-copy">Nenhum item está disponível para seu nível atual (nível ${characterLevel}). Continue evoluindo para desbloquear novas mercadorias.</p>`;
   const inventoryRows = (inventoryResult.data || []).map(inv => ({ ...inv, item: itemMap.get(inv.item_key) })).filter(row => row.item);
   const saleCards = inventoryRows.filter(row => !row.is_equipped && row.item.item_type !== 'quest' && Number(row.item.sell_value) > 0).map(row => {
     const unit = calculateShopSalePrice(row.item.sell_value, shop.sell_rate);
@@ -498,7 +496,7 @@ async function openNpcShopModal(npcKey) {
     }).join('') || '<p class="muted-copy">Equipe uma arma, armadura ou acessório para habilitar o aprimoramento.</p>';
     forgeSections = `<section class="economy-section"><div class="panel-title"><div><h3>Receitas da forja</h3><small>Materiais e moedas são consumidos após validação no Supabase.</small></div></div><div class="economy-grid">${recipeCards}</div></section><section class="economy-section"><div class="panel-title"><div><h3>Aprimorar equipamentos</h3><small>Até +5. Armas recebem ataque, armaduras recebem defesa e acessórios fortalecem seus atributos.</small></div></div><div class="economy-sale-list">${upgradeCards}</div></section>`;
   }
-  openModal(`<div class="npc-dialogue-head"><img class="npc-dialogue-miniature" src="${esc(npc.miniature || npc.portrait)}" alt="${esc(npc.name)}"><div><div class="modal-kicker">${esc(SHOP_TYPE_LABELS[shop.shop_type] || 'Comércio')} · ${esc(npc.name)}</div><h2>${esc(shop.name)}</h2><small>${esc(state.explorationMaps.find(map => map.key === shop.map_key)?.name || shop.map_key)}</small></div></div><p class="modal-description">${esc(shop.description)}</p><div class="economy-wallet"><span>Saldo do personagem</span><strong>${formatXp(progressResult.data.gold)} moedas</strong></div><section class="economy-section"><div class="panel-title"><div><h3>Mercadorias</h3><small>Estoque e preço definidos por este estabelecimento.</small></div></div><div class="economy-grid">${stockCards}</div></section>${forgeSections}<section class="economy-section"><div class="panel-title"><div><h3>Vender mercadorias</h3><small>Este comerciante paga ${Math.round(Number(shop.sell_rate)*100)}% do valor de venda indicado no catálogo.</small></div></div><div class="economy-sale-list">${saleCards}</div></section><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Fechar estabelecimento</button></div>`, true);
+  openModal(`<div class="npc-dialogue-head"><img class="npc-dialogue-miniature" src="${esc(npc.miniature || npc.portrait)}" alt="${esc(npc.name)}"><div><div class="modal-kicker">${esc(SHOP_TYPE_LABELS[shop.shop_type] || 'Comércio')} · ${esc(npc.name)}</div><h2>${esc(shop.name)}</h2><small>${esc(state.explorationMaps.find(map => map.key === shop.map_key)?.name || shop.map_key)}</small></div></div><p class="modal-description">${esc(shop.description)}</p><div class="economy-wallet"><span>Saldo do personagem · Nível ${characterLevel}</span><strong>${formatXp(progressResult.data.gold)} moedas</strong></div><p class="shop-level-note">A loja mostra somente os itens liberados para o nível atual. Novas raridades serão descobertas conforme você evoluir.</p><section class="economy-section"><div class="panel-title"><div><h3>Mercadorias</h3><small>Estoque e preço definidos por este estabelecimento.</small></div></div><div class="economy-grid">${stockCards}</div></section>${forgeSections}<section class="economy-section"><div class="panel-title"><div><h3>Vender mercadorias</h3><small>Este comerciante paga ${Math.round(Number(shop.sell_rate)*100)}% do valor de venda indicado no catálogo.</small></div></div><div class="economy-sale-list">${saleCards}</div></section><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Fechar estabelecimento</button></div>`, true);
 }
 
 async function sellAtShop(inventoryId, shopKey, npcKey) {
@@ -595,51 +593,11 @@ const CLASS_ART_DEFAULTS = Object.fromEntries(CLASS_OPTIONS.map(item => [item.id
 }]));
 function className(key) { return CLASS_OPTIONS.find(item => item.id === key)?.name || 'Aventureiro'; }
 function classArtUrl(key, kind = 'profile') {
-  const record = state.classArt?.[key];
-  const customEnabled = localStorage.getItem('bpa.class-art.use-custom.v211') === 'true';
-  const customUrl = kind === 'miniature' ? record?.miniature_url : record?.profile_url;
-  return (customEnabled ? customUrl : null) || CLASS_ART_DEFAULTS[key]?.[kind] || './assets/miniatures/classes/warrior.png';
+  // As artes oficiais fornecidas e distribuídas com o jogo são a fonte única das classes.
+  return CLASS_ART_DEFAULTS[key]?.[kind] || './assets/miniatures/classes/warrior.png';
 }
 function portraitFor(key) { return classArtUrl(key, 'profile'); }
 function miniatureFor(key) { return classArtUrl(key, 'miniature'); }
-async function loadClassArt(ownerId) {
-  state.classArt = {};
-  state.classArtOwner = ownerId || null;
-  if (!state.client || !ownerId) return;
-  const owners = [...new Set([state.user?.id, ownerId].filter(Boolean))];
-  for (const currentOwner of owners) {
-    const { data, error } = await state.client.from('bpa_class_art_v21')
-      .select('class_key,profile_path,miniature_path').eq('owner_id', currentOwner);
-    if (error) { console.warn('Imagens das classes indisponíveis:', error); continue; }
-    for (const row of data || []) {
-      const urls = { ...(state.classArt[row.class_key] || {}) };
-      if (row.profile_path) urls.profile_url = state.client.storage.from('bpa-class-art-v21').getPublicUrl(row.profile_path).data.publicUrl;
-      if (row.miniature_path) urls.miniature_url = state.client.storage.from('bpa-class-art-v21').getPublicUrl(row.miniature_path).data.publicUrl;
-      state.classArt[row.class_key] = urls;
-    }
-  }
-}
-async function uploadClassArt(classKey, artType, file) {
-  if (!state.user || !state.client) throw new Error('Entre na plataforma para enviar imagens.');
-  if (!CLASS_OPTIONS.some(item => item.id === classKey)) throw new Error('Classe inválida.');
-  if (!['profile', 'miniature'].includes(artType)) throw new Error('Tipo de imagem inválido.');
-  if (!file || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('Use uma imagem PNG, JPG ou WebP.');
-  if (file.size > 4 * 1024 * 1024) throw new Error('A imagem deve ter no máximo 4 MB.');
-  const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-  const path = `${state.user.id}/${classKey}/${artType}.${ext}`;
-  const upload = await state.client.storage.from('bpa-class-art-v21').upload(path, file, { upsert: true, contentType: file.type, cacheControl: '3600' });
-  if (upload.error) throw upload.error;
-  const current = await state.client.from('bpa_class_art_v21').select('profile_path,miniature_path').eq('owner_id', state.user.id).eq('class_key', classKey).maybeSingle();
-  if (current.error) throw current.error;
-  const record = { owner_id: state.user.id, class_key: classKey, profile_path: current.data?.profile_path || null, miniature_path: current.data?.miniature_path || null };
-  record[artType === 'profile' ? 'profile_path' : 'miniature_path'] = path;
-  const saved = await state.client.from('bpa_class_art_v21').upsert(record, { onConflict: 'owner_id,class_key' });
-  if (saved.error) throw saved.error;
-  await loadClassArt(state.activeCampaign?.created_by || state.user.id);
-  localStorage.setItem('bpa.class-art.use-custom.v211', 'true');
-  showToast(`${artType === 'profile' ? 'Imagem de perfil' : 'Miniatura'} de ${className(classKey)} atualizada.`);
-  settingsModal();
-}
 function getDisplayName() {
   return state.user?.user_metadata?.display_name || state.user?.email?.split('@')[0] || 'Aventureiro';
 }
@@ -821,6 +779,11 @@ async function refreshMapProposalStatus(campaignId){
 function maybeShowMapProposalPopup(){
   const data=state.mapProposalStatus; const p=data?.proposal;
   if(!p || !state.activeCampaign) return;
+  if(p.status==='approval' && p.proposer_id===state.user?.id) {
+    // O jogador que clicou no ponto já manifestou interesse; sua aprovação é registrada no servidor.
+    // Ele não precisa receber uma janela pedindo que aprove a própria proposta.
+    return;
+  }
   if(['resolved','rejected'].includes(p.status)){
     const key=`${p.id}:${p.status}`; if(state.lastMapPopupKey===key)return; state.lastMapPopupKey=key;
     const result=p.result||{};
@@ -1109,22 +1072,43 @@ function renderCombatPanel() {
   return `<section class="panel combat-panel combat-active-panel"><div class="combat-panel-heading"><div><div class="eyebrow">Etapa 1.5 · ${esc(combat.encounter_title || 'Encontro')}</div><h2>${esc(combat.encounter_title || 'Combate em andamento')}</h2><p>${esc(combat.description || '')}</p></div><div class="combat-round-stamp"><strong>${Number(combat.round)||1}</strong><small>Rodada</small><span>${esc(threat)}</span></div></div><div class="combat-current-actor"><span class="tag ${ownTurn ? 'tag-green' : ''}">${ownTurn ? 'Sua vez' : result.status === 'won' ? 'Vitória' : result.status === 'lost' ? 'Derrota' : 'Turno da companhia'}</span><strong>${!combatActive ? 'Encontro encerrado' : actor?.kind === 'monster' ? 'Ação inimiga' : esc(participants.find(item => item.character_id === actor?.actor_id)?.name || 'Aguardando turno')}</strong><small>Iniciativa por D20 · turnos validados pelo banco</small></div>${statusMessage}<div class="combat-section-heading"><h3>Inimigos</h3><small>${aliveEnemies.length} ativo(s) de ${enemies.length}</small></div><div class="combatant-grid">${enemyCards}</div><div class="combat-section-heading"><h3>Companhia</h3><small>${livingEntries(participants).length} aventureiro(s) em combate</small></div><div class="combat-party-grid">${playerCards}</div>${ownActionBar}${helpPanel}<div class="combat-history"><div class="combat-section-heading"><h3>Relato do combate</h3><small>Eventos recentes sincronizados</small></div><ol>${log || '<li>O combate começou.</li>'}</ol></div></section>`;
 }
 
+async function showFloatingDieRoll({ sides = 20, value, title = 'Rolagem de dados', kicker = 'MESTRE VIRTUAL', resultHtml = '', theme = null, seed = null }) {
+  const overlay = document.createElement('div');
+  overlay.className = 'dice-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', `Dado D${sides} lançado: ${value}`);
+  document.body.append(overlay);
+  const selectedTheme = theme || localStorage.getItem('bpa.dice.theme.v1') || 'ixalan';
+  try {
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.3.0');
+    const rolledValue = Math.max(1, Math.min(Number(sides) || 20, Number(value) || 1));
+    const visualDice = Number(sides) === 100
+      ? [
+          { sides: 10, value: Math.floor((rolledValue - 1) / 10) + 1 },
+          { sides: 10, value: ((rolledValue - 1) % 10) + 1 }
+        ]
+      : [{ sides: Number(sides), value: rolledValue }];
+    await diceModule.play(overlay, {
+      dice: visualDice,
+      theme: selectedTheme,
+      title: esc(title),
+      kicker: Number(sides) === 100 ? `${String(kicker).toUpperCase()} · D100 (DOIS D10)` : String(kicker).toUpperCase(),
+      seed: seed ?? ((Date.now() ^ Number(value) * 997) >>> 0),
+      resultHtml: `${resultHtml || `<div class="v426-universal-final"><span>RESULTADO</span><strong>${rolledValue}</strong><small>D${Number(sides)}</small></div>`}`
+    });
+  } catch (error) {
+    console.error('Animação de dados indisponível:', error);
+    overlay.innerHTML = `<div class="dice-result-fallback"><span>RESULTADO DO DADO</span><strong>${Number(value)}</strong><p>D${Number(sides)} · ${esc(title)}</p><button class="button button-primary" data-action="dismiss-roll">Continuar</button></div>`;
+  }
+}
+
 async function playExplorationDice(result, title) {
   const roll = result.roll;
   if (!roll) return;
   const successLabel = roll.critical === 'success' ? 'SUCESSO CRÍTICO' : roll.critical === 'failure' ? 'FALHA CRÍTICA' : roll.success ? 'SUCESSO' : 'FALHA';
-  const overlay = document.createElement('div');
-  overlay.className = 'dice-overlay';
-  overlay.setAttribute('role','dialog'); overlay.setAttribute('aria-modal','true'); overlay.setAttribute('aria-label','Resultado de investigação D20');
-  document.body.append(overlay);
   const resultHtml = `<div class="v426-universal-final"><span>${successLabel}</span><strong>${roll.total}</strong><small>D20 ${roll.natural} · Bônus ${formatModifier(roll.bonus)} · ${esc(roll.skill_key || 'Perícia')} · CD ${roll.dc}</small></div>`;
-  try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.2.0');
-    await diceModule.play(overlay,{dice:[{sides:20,value:Number(roll.natural)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(title||'Investigação'),kicker:`${String(roll.skill_key||'PERÍCIA').toUpperCase()} · ${String(roll.character_name||'AVENTUREIRO').toUpperCase()}`,seed:(Date.now() ^ Number(roll.natural)*997)>>>0,resultHtml});
-  } catch (error) {
-    console.error('Animação D20 de exploração indisponível:',error);
-    overlay.innerHTML = `<div class="dice-result-fallback"><span>${successLabel}</span><strong>${roll.total}</strong><p>D20 ${roll.natural} + ${formatModifier(roll.bonus)} contra CD ${roll.dc}.</p><button class="button button-primary" data-action="dismiss-roll">Continuar</button></div>`;
-  }
+  await showFloatingDieRoll({ sides:20, value:Number(roll.natural), title:title||'Investigação', kicker:`${roll.skill_key||'Perícia'} · ${roll.character_name||'Aventureiro'}`, resultHtml });
 }
 async function performExplorationAction(pointKey, actionKey) {
   if (!state.activeCampaign) throw new Error('Abra uma campanha primeiro.');
@@ -1305,14 +1289,14 @@ function renderWaitingRoomPanel() {
     const summary = m.character_summary || {};
     const isSelf = m.user_id === state.user.id;
     const readyLabel = m.lobby_ready ? 'Pronto' : m.character_id ? 'Preparando' : 'Sem ficha';
-    return `<div class="lobby-ready-member"><img class="lobby-ready-avatar-img" src="${esc(summary.class_key?miniatureFor(summary.class_key):'./assets/portraits/hero-navigator.webp')}" alt=""><div class="lobby-ready-copy"><strong>${esc(summary.name || 'Aventureiro sem ficha')}${isSelf?' · Você':''}</strong><small>${m.character_id ? `${esc(className(summary.class_key))} · Nível ${Number(summary.level || 1)}` : 'Ainda não vinculou personagem'} · ${m.role === 'host' ? 'Anfitrião' : 'Jogador'}</small></div><span class="tag ${m.lobby_ready ? 'tag-green' : 'tag-muted'}">${readyLabel}</span></div>`;
+    return `<article class="lobby-ready-member"><img class="lobby-ready-avatar-img" src="${esc(summary.class_key?miniatureFor(summary.class_key):'./assets/portraits/hero-navigator.webp')}" alt="Miniatura de ${esc(className(summary.class_key))}"><div class="lobby-ready-copy"><strong>${esc(summary.name || 'Aventureiro sem ficha')}${isSelf?' · Você':''}</strong><small>${m.character_id ? `${esc(className(summary.class_key))} · Nível ${Number(summary.level || 1)}` : 'Ainda não vinculou personagem'}</small><small class="lobby-member-role">${m.role === 'host' ? 'Anfitrião' : 'Jogador'}</small></div><span class="lobby-ready-status ${m.lobby_ready?'is-ready':'is-preparing'}">${readyLabel}</span></article>`;
   }).join('');
   let selfControls='';
   if (!myMember?.character_id) {
-    selfControls=`<div class="lobby-character-assign"><p>Crie uma ficha ou selecione um personagem que ainda não esteja em outra campanha.</p>${state.characters.length?`<div class="field"><label for="lobby-character-select">SELECIONAR PERSONAGEM</label><select id="lobby-character-select">${ownCharacters}</select></div><button class="button button-outline button-small" data-action="assign-lobby-character">Vincular personagem</button>`:''}<button class="button button-primary button-small" data-action="create-character">Criar minha ficha</button></div>`;
+    selfControls=`<div class="lobby-character-assign"><p>Crie uma ficha ou selecione um personagem que ainda não esteja em outra campanha.</p>${state.characters.length?`<div class="field"><label for="lobby-character-select">SELECIONAR PERSONAGEM</label><select id="lobby-character-select">${ownCharacters}</select></div>`:''}<div class="lobby-character-actions">${state.characters.length?'<button class="button button-outline button-small" data-action="assign-lobby-character">Vincular personagem</button>':''}<button class="button button-primary button-small" data-action="create-character">Criar minha ficha</button></div></div>`;
   } else {
     const linked=state.characters.find(c=>c.id===myMember.character_id);
-    selfControls=`<div class="lobby-character-current"><div><span class="eyebrow">Sua ficha vinculada</span><strong>${esc(linked?.name || myMember.character_summary?.name || 'Personagem')}</strong><small>${esc(className(linked?.class_key || myMember.character_summary?.class_key))} · Nível ${Number(linked?.level || myMember.character_summary?.level || 1)}</small></div><div class="lobby-character-actions"><button class="button button-outline button-small" data-action="edit-character" data-id="${myMember.character_id}">Editar ficha</button><button class="button button-quiet button-small" data-action="delete-lobby-character" data-id="${myMember.character_id}">Excluir ficha</button></div></div>${state.characters.filter(c=>c.id!==myMember.character_id).length?`<div class="field"><label for="lobby-character-select">TROCAR PERSONAGEM</label><select id="lobby-character-select"><option value="">Manter personagem atual</option>${state.characters.filter(c=>c.id!==myMember.character_id).map(c=>`<option value="${c.id}">${esc(c.name)} · ${esc(className(c.class_key))} · Nv. ${c.level}</option>`).join('')}</select></div><button class="button button-outline button-small" data-action="assign-lobby-character">Trocar personagem</button>`:''}<button class="button ${myMember.lobby_ready?'button-outline':'button-primary'} button-small" data-action="lobby-ready" data-ready="${myMember.lobby_ready?'false':'true'}">${myMember.lobby_ready?'Cancelar prontidão':'Estou pronto'}</button>`;
+    selfControls=`<div class="lobby-character-current"><div class="lobby-linked-summary"><span class="eyebrow">Sua ficha vinculada</span><strong>${esc(linked?.name || myMember.character_summary?.name || 'Personagem')}</strong><small>${esc(className(linked?.class_key || myMember.character_summary?.class_key))} · Nível ${Number(linked?.level || myMember.character_summary?.level || 1)}</small></div><div class="lobby-character-actions"><button class="button button-outline button-small" data-action="edit-character" data-id="${myMember.character_id}">Editar ficha</button><button class="button button-quiet button-small" data-action="delete-lobby-character" data-id="${myMember.character_id}">Excluir ficha</button><button class="button ${myMember.lobby_ready?'button-outline':'button-primary'} button-small" data-action="lobby-ready" data-ready="${myMember.lobby_ready?'false':'true'}">${myMember.lobby_ready?'Cancelar prontidão':'Estou pronto'}</button></div></div>${state.characters.filter(c=>c.id!==myMember.character_id).length?`<div class="field"><label for="lobby-character-select">TROCAR PERSONAGEM</label><select id="lobby-character-select"><option value="">Manter personagem atual</option>${state.characters.filter(c=>c.id!==myMember.character_id).map(c=>`<option value="${c.id}">${esc(c.name)} · ${esc(className(c.class_key))} · Nv. ${c.level}</option>`).join('')}</select></div><div class="lobby-character-actions"><button class="button button-outline button-small" data-action="assign-lobby-character">Trocar personagem</button></div>`:''}`;
   }
   return `<section class="panel waiting-room-panel"><div class="waiting-room-heading"><div><div class="eyebrow">Sala de espera · ${esc(campaign.title)}</div><h2>Prepare seu personagem</h2><p>Todos podem criar ou editar suas fichas aqui. Quando estiver satisfeito, marque Estou pronto.</p></div><div class="waiting-room-counter"><strong>${ready}/${total}</strong><small>prontos</small></div></div><div class="waiting-room-progress"><i style="width:${total?ready/total*100:0}%"></i></div><div class="waiting-room-columns"><div class="waiting-room-members">${memberCards || '<p class="muted-copy">Aguardando integrantes.</p>'}</div><div class="waiting-room-self">${selfControls}</div></div>${isHost?`<div class="waiting-room-host"><button class="button button-primary" data-action="lobby-start-campaign" ${allReady?'':'disabled'}>Iniciar campanha</button><small>${allReady?'Todos estão prontos. A aventura ainda não começa até você escolher Iniciar Aventura.':'Aguarde todos criarem/vincularem uma ficha e marcarem Pronto.'}</small></div>`:'<div class="notice">Aguardando o anfitrião iniciar a campanha quando todos estiverem preparados.</div>'}</section>`;
 }
@@ -1453,18 +1437,13 @@ async function respondToPrompt(promptId, optionKey = null) {
 
 async function showPromptDiceResult(value, prompt) {
   closeModal();
-  const overlay = document.createElement('div'); overlay.className='dice-overlay'; overlay.setAttribute('role','dialog'); overlay.setAttribute('aria-modal','true'); document.body.append(overlay);
-  const success = Number(value) >= Number(prompt?.difficulty || 1);
-  const resultHtml = `<div class="v426-universal-final"><span>${success ? 'SUCESSO' : 'FALHA'}</span><strong>${value}</strong><small>${esc(prompt?.attribute_label||'Atributo')} ${prompt?.skill_label?`· ${esc(prompt.skill_label)} `:''}· D${Number(prompt?.die_sides || 20)} · dificuldade ${Number(prompt?.difficulty || 1)}+</small></div>`;
-  try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.2.0');
-    await diceModule.play(overlay,{dice:[{sides:Number(prompt?.die_sides || 20),value:Number(value)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(prompt?.prompt||'Rolagem solicitada pelo Mestre Virtual'),kicker:'DESAFIO DA AVENTURA',resultHtml});
-  } catch(error) {
-    console.warn('Renderização do dado indisponível:',error);
-    overlay.innerHTML=`<div class="dice-result-fallback"><span>${success?'SUCESSO':'FALHA'}</span><strong>${value}</strong><p>${esc(prompt?.attribute_label||'Atributo')} ${prompt?.skill_label?`· ${esc(prompt.skill_label)} `:''}· D${Number(prompt?.die_sides||20)} · dificuldade ${Number(prompt?.difficulty||1)}+</p><button class="button button-primary" data-action="dismiss-roll">Continuar</button></div>`;
-  }
+  const sides=Number(prompt?.die_sides || 20);
+  const success=Number(value)>=Number(prompt?.difficulty || 1);
+  const isTiebreak=prompt?.purpose==='tie';
+  const label=isTiebreak?'ROLAGEM DE DESEMPATE':success?'SUCESSO':'FALHA';
+  const resultHtml=`<div class="v426-universal-final"><span>${label}</span><strong>${Number(value)}</strong><small>${esc(prompt?.attribute_label||'Atributo')} ${prompt?.skill_label?`· ${esc(prompt.skill_label)} `:''}· D${sides}${isTiebreak?' · resultado comparado entre jogadores':` · dificuldade ${Number(prompt?.difficulty||1)}+`}</small></div>`;
+  await showFloatingDieRoll({sides,value:Number(value),title:prompt?.prompt||'Rolagem solicitada pelo Mestre Virtual',kicker:isTiebreak?'DESEMPATE DA COMPANHIA':'DESAFIO DA AVENTURA',resultHtml});
 }
-
 function splitNarrativeSegments(text) {
   const source=String(text||'').replace(/\s+/g,' ').trim();
   if(!source) return ['A companhia observa o cenário em silêncio.'];
@@ -1582,7 +1561,7 @@ function renderCampaignControlPanel() {
   return `<section class="panel campaign-control-panel"><div class="campaign-control-head"><div><div class="eyebrow">Continuidade · v2.1.0</div><h2>Central da Campanha</h2><p>Resumo integrado dos módulos e pontos de restauração para preservar a jornada entre sessões e dispositivos.</p></div><span class="tag ${status==='completed'?'tag-green':status==='active'?'tag-green':'tag-muted'}">${status==='completed'?'Concluída':status==='active'?'Ativa':'Pausada / Lobby'}</span></div>
     <div class="campaign-system-grid">${systemRows.map(([label,value])=>`<div class="campaign-system-cell"><small>${esc(label)}</small><strong>${esc(value)}</strong></div>`).join('')}</div>
     ${o.latest_backup?`<div class="campaign-last-save"><span><small>ÚLTIMO SALVAMENTO</small><strong>${esc(o.latest_backup.label)}</strong><em>${formatDate(o.latest_backup.created_at)} · ${Math.max(1,Math.round(Number(o.latest_backup.byte_size||0)/1024))} KB</em></span><span class="tag tag-green">Protegido</span></div>`:`<div class="notice">Ainda não existe um ponto de restauração manual. A campanha já é persistida no Supabase; crie uma cópia para poder voltar a este estado futuramente.</div>`}
-    <div class="campaign-control-actions">${host?`<button class="button button-primary" data-action="campaign-create-backup">Criar salvamento agora</button><button class="button button-outline" data-action="campaign-backups">Gerenciar / importar salvamentos</button>${status==='completed'?`<button class="button button-outline" data-action="campaign-reopen">Reabrir campanha</button>`:`<button class="button button-danger" data-action="campaign-complete">Concluir campanha</button>`}`:'<p class="muted-copy">O anfitrião gerencia os pontos de restauração e o encerramento da campanha.</p>'}</div>
+    <div class="campaign-control-actions">${host?`<button class="button button-primary" data-action="campaign-create-backup">Criar salvamento agora</button><button class="button button-outline" data-action="campaign-backups">Gerenciar / importar salvamentos</button>${status==='completed'?`<button class="button button-outline" data-action="campaign-reopen">Reabrir campanha</button>`:`<button class="button button-danger" data-action="campaign-complete">Concluir campanha</button>`}<button class="button button-danger button-small" data-action="delete-campaign">Excluir campanha</button>`:'<p class="muted-copy">O anfitrião gerencia os pontos de restauração e o encerramento da campanha.</p>'}</div>
     <small class="campaign-control-footnote">A restauração reverte estado narrativo, mapa, combate, missões, XP, moedas, habilidades, equipamentos e inventário dos personagens que ainda pertencem à companhia. O histórico de auditoria é preservado. A campanha é pausada automaticamente após a restauração.</small>
   </section>`;
 }
@@ -1676,7 +1655,7 @@ function renderCampaignRoom() {
   const completed=campaign.status==='completed';
   const combatActive=state.combatStatus?.started && state.combatStatus?.status==='active';
   return `<div class="campaign-room-v22">
-    <div class="campaign-room-top"><div><a href="#" class="dice-lab-link" data-action="back-dashboard">← Voltar para Campanha</a><div class="eyebrow">Área dedicada da campanha</div><h1>${esc(campaign.title)}</h1><p>${esc(campaign.code)} · ${paused?'Pausada':completed?'Concluída':'Em andamento'}</p></div><div class="campaign-room-top-actions"><button class="button button-outline button-small" data-action="copy-code">Copiar convite</button><button class="icon-button" type="button" data-action="settings" aria-label="Configurações">⚙</button></div></div>
+    <div class="campaign-room-top"><div><a href="#" class="dice-lab-link" data-action="back-dashboard">← Voltar para Campanha</a><div class="eyebrow">Área dedicada da campanha</div><h1>${esc(campaign.title)}</h1><p>${esc(campaign.code)} · ${paused?'Pausada':completed?'Concluída':'Em andamento'}</p></div><div class="campaign-room-top-actions"><button class="button button-outline button-small" data-action="copy-code">Copiar convite</button>${isHost?'<button class="button button-danger button-small" data-action="delete-campaign">Excluir campanha</button>':''}<button class="icon-button" type="button" data-action="settings" aria-label="Configurações">⚙</button></div></div>
     ${isHost?`<section class="host-control-surface"><div class="eyebrow">Área exclusiva do anfitrião</div><h2>Central da Sessão</h2><p>Pause, retome, encerre a sessão e cuide dos salvamentos da companhia.</p>${renderSessionPanel()}${renderCampaignControlPanel()}</section>`:''}
     ${renderCompanyRoster()}
     <section class="panel campaign-adventure-panel"><div class="eyebrow">Campanha</div>${!storyStarted?`<h2>A companhia está reunida.</h2><p>${isHost?'Quando estiver pronto, inicie a aventura. O Mestre Virtual apresentará a história em etapas.':'Aguardando o anfitrião iniciar a aventura.'}</p>${isHost?`<button class="button button-primary button-large" data-action="start-story" ${paused||completed?'disabled':''}>✦ Iniciar Aventura</button>`:'<div class="notice">A aventura começará quando o anfitrião clicar em Iniciar Aventura.</div>'}`:`<h2>${esc(state.storyStatus?.narrative?.chapter_title||'A aventura está em andamento')}</h2><p>${esc(state.storyStatus?.node?.title||'O Mestre Virtual está conduzindo a companhia.')}</p><div class="campaign-adventure-actions">${combatActive?'<button class="button button-primary" data-action="open-combat-board">Abrir tabuleiro de combate</button>':''}<span class="tag ${paused?'tag-muted':'tag-green'}">${paused?'Sessão pausada':'Mestre Virtual ativo'}</span></div>`}</section>
@@ -1719,7 +1698,6 @@ async function loadDashboard() {
   if (membershipsResult.error) console.error('Falha ao carregar campanhas:', membershipsResult.error);
   state.characters = charactersResult.data || [];
   state.campaigns = membershipsResult.data || [];
-  await loadClassArt(state.user.id);
   render();
 }
 
@@ -1732,7 +1710,6 @@ async function fetchCampaignData(campaignId) {
   if (membersResult.error) throw membersResult.error;
   state.activeCampaign = campaignResult.data;
   state.members = membersResult.data || [];
-  await loadClassArt(state.activeCampaign.created_by || state.user.id);
   await refreshLobbyStatus(campaignId);
   await refreshTargetedPrompts(campaignId);
   await refreshStoryStatus(campaignId);
@@ -2010,27 +1987,12 @@ async function submitRollCheck(form) {
   const naturalLabel = result.critical === 'success' ? 'SUCESSO CRÍTICO' : result.critical === 'failure' ? 'FALHA CRÍTICA' : result.success ? 'SUCESSO' : 'FALHA';
   const rollsLabel = result.rolls.join(' · ');
   const resultHtml = `<div class="v426-universal-final"><span>${naturalLabel}</span><strong>${result.total}</strong><small>D20 ${rollsLabel} · Atributo ${formatModifier(modifier(draft.attributes[attributeKey]))} · Equipamento ${formatModifier(gearBonus)}${proficient ? ` · Proficiência +${PROFICIENCY_BONUS}` : ''} · CD ${result.dc}</small></div>`;
-  const overlay = document.createElement('div');
-  overlay.className = 'dice-overlay';
-  overlay.setAttribute('role', 'dialog');
-  overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', `Resultado de teste: ${naturalLabel}`);
-  document.body.append(overlay);
-  try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.2.0');
-    await diceModule.play(overlay, {
-      dice: result.rolls.map(value => ({ sides: 20, value })),
-      theme: String(data.get('theme') || 'ixalan'),
-      title: esc(context || `Teste de ${skillName}`),
-      kicker: `${attrName.toUpperCase()} · ${skillName.toUpperCase()}`,
-      seed: result.rolls.reduce((seed, value, index) => (seed + value * (index + 17) * 997) >>> 0, Date.now() >>> 0),
-      resultHtml
-    });
-  } catch (error) {
-    console.error('Animação 3D indisponível:', error);
-    overlay.innerHTML = `<div class="dice-result-fallback"><span>${naturalLabel}</span><strong>${result.total}</strong><p>D20 ${rollsLabel} + ${formatModifier(result.bonus)} contra CD ${result.dc}.</p><button class="button button-primary" data-action="dismiss-roll">Continuar</button></div>`;
-    overlay.querySelector('[data-action="dismiss-roll"]')?.addEventListener('click', () => overlay.remove());
-  }
+  await showFloatingDieRoll({
+    sides:20, value:result.natural, theme:String(data.get('theme') || 'ixalan'),
+    title:context || `Teste de ${skillName}`, kicker:`${attrName} · ${skillName}`,
+    seed:result.rolls.reduce((seed,value,index)=>(seed+value*(index+17)*997)>>>0,Date.now()>>>0),
+    resultHtml
+  });
   state.rollDraft = null;
 }
 
@@ -2358,7 +2320,7 @@ async function handleAction(action, button) {
     case 'start-story': { const {error}=await state.client.rpc('bpa_v22_start_adventure',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await fetchCampaignData(state.activeCampaign.id); showToast('A aventura começou. Acompanhem a primeira parte da narrativa.'); break; }
     case 'story-segment-ack': { const {error}=await state.client.rpc('bpa_v22_ack_story_segment',{p_campaign_id:state.activeCampaign.id,p_segment_index:Number(button.dataset.segmentIndex),p_segment_count:Number(button.dataset.segmentCount)}); if(error) throw error; await refreshStoryStatus(state.activeCampaign.id); break; }
     case 'story-segment-skip': { const {error}=await state.client.rpc('bpa_v22_host_skip_story_segment',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await refreshStoryStatus(state.activeCampaign.id); showToast('O anfitrião avançou a leitura da narrativa.'); break; }
-    case 'story-tiebreak-roll': { const {data,error}=await state.client.rpc('bpa_v22_record_tiebreak_roll',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await fetchCampaignData(state.activeCampaign.id); if(data.status==='resolved') showToast(`Desempate concluído: ${data.maximum} no D20. A opção do jogador vencedor será seguida.`); else if(data.status==='reroll') showToast('Empate no maior resultado. Somente os jogadores empatados rolarão novamente.'); else showToast(`Você rolou ${data.roll} no D20. Aguarde os próximos jogadores.`); break; }
+    case 'story-tiebreak-roll': { const {data,error}=await state.client.rpc('bpa_v22_record_tiebreak_roll',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await fetchCampaignData(state.activeCampaign.id); await showPromptDiceResult(data.roll,{die_sides:20,difficulty:1,purpose:'tie',prompt:'Seu resultado será comparado aos demais jogadores para decidir o caminho da companhia.'}); if(data.status==='resolved') showToast(`Desempate concluído: ${data.maximum} no D20. A opção do jogador vencedor será seguida.`); else if(data.status==='reroll') showToast('Empate no maior resultado. Somente os jogadores empatados rolarão novamente.'); else showToast(`Você rolou ${data.roll} no D20. Aguarde os próximos jogadores.`); break; }
     case 'story-vote': { const outcome = await runStoryAction('bpa_vote_story_option_v13', { p_campaign_id: state.activeCampaign.id, p_option_key: button.dataset.optionKey }, null); showToast(outcome.status === 'auto_resolved' ? 'Todos votaram. O Mestre Virtual aplicou a opção mais votada.' : outcome.status === 'tie_break' ? 'Empate! Uma nova votação foi aberta.' : outcome.status === 'host_tiebreak' ? 'O empate persistiu. O anfitrião fará a decisão final.' : 'Seu voto foi registrado.'); break; }
     case 'resolve-story-vote': { const outcome = await runStoryAction('bpa_resolve_story_vote_v13', { p_campaign_id: state.activeCampaign.id }, null); showToast(outcome.status === 'resolved' ? 'A escolha mais votada foi aplicada.' : outcome.status === 'tie_break' ? 'Empate! Uma nova votação foi aberta.' : 'Empate persistente. O anfitrião decidirá.'); break; }
     case 'story-host-tie': await runStoryAction('bpa_resolve_story_tie_v13', { p_campaign_id: state.activeCampaign.id, p_option_key: button.dataset.optionKey }, 'Desempate resolvido.'); break;
@@ -2485,19 +2447,6 @@ modalRoot.addEventListener('change', async event => {
   if (event.target?.id === 'settings-dice-theme') {
     localStorage.setItem('bpa.dice.theme.v1', event.target.value);
     showToast('Tema dos dados salvo neste dispositivo.');
-    return;
-  }
-  if (event.target?.id === 'settings-class-art-use-custom') {
-    localStorage.setItem('bpa.class-art.use-custom.v211', event.target.checked ? 'true' : 'false');
-    showToast(event.target.checked ? 'Imagens personalizadas ativadas.' : 'Imagens oficiais das classes ativadas.');
-    settingsModal();
-    return;
-  }
-  if (event.target?.matches('[data-class-art-upload]') && event.target.files?.[0]) {
-    const input = event.target;
-    try { input.disabled = true; await uploadClassArt(input.dataset.classKey, input.dataset.artType, input.files[0]); }
-    catch (error) { console.error(error); showToast(error.message || 'Não foi possível enviar a imagem. Execute a migração v2.1.0 e confira o Storage.', 'error'); }
-    finally { input.disabled = false; input.value = ''; }
     return;
   }
   if (event.target?.id === 'prompt-type') {

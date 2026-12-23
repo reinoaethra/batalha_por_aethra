@@ -74,9 +74,9 @@ test('pedidos de ajuda do combate são respondidos por RPC', () => {
   assert.match(sql, /roll_prompt/);
 });
 
-test('versão publicada, cache e folha de estilo estão em v2.2.0', () => {
-  assert.match(html, /v2\.2\.0/);
-  assert.match(html, /styles\.css\?v=2\.2\.0/);
-  assert.match(html, /app\.js\?v=2\.2\.0/);
+test('versão publicada, cache e folha de estilo permanecem em v2.3.0', () => {
+  assert.match(html, /v2\.3\.0/);
+  assert.match(html, /styles\.css\?v=2\.3\.0/);
+  assert.match(html, /app\.js\?v=2\.3\.0/);
   assert.match(css, /campaign-room-v22/);
 });

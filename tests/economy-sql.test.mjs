@@ -16,7 +16,7 @@ test('migração v1.7 define tabelas e RPCs de economia', () => {
 test('lojas públicas correspondem a NPCs e cenários existentes', async () => {
   const npcs = JSON.parse(await readFile(new URL('../assets/npcs/catalogo-publico.json', import.meta.url), 'utf8')).npcs;
   const maps = JSON.parse(await readFile(new URL('../assets/exploration/maps.json', import.meta.url), 'utf8')).maps;
-  assert.equal(shops.version, '1.7.0');
+  assert.equal(shops.version, '2.3.0');
   assert.equal(shops.shops.length, 5);
   for (const shop of shops.shops) {
     assert.ok(npcs.some(npc => npc.key === shop.npcKey), `NPC não encontrado: ${shop.npcKey}`);

@@ -50,7 +50,9 @@ const required = [
   'NOTAS-DE-LANCAMENTO-V2.1.1.md', 'docs/INTEGRACAO-MINIATURAS-CLASSES-V2.1.1.md',
   'tests/class-miniatures-v211.test.mjs',
   'supabase/migration-v2.2.0.sql', 'GUIA-DE-ATUALIZACAO-V2.2.0.md', 'CHECKLIST-PUBLICACAO-V2.2.0.md',
-  'NOTAS-DE-LANCAMENTO-V2.2.0.md', 'docs/NOVA-EXPERIENCIA-MESTRE-VIRTUAL-V2.2.0.md', 'tests/v22-experience.test.mjs'
+  'NOTAS-DE-LANCAMENTO-V2.2.0.md', 'docs/NOVA-EXPERIENCIA-MESTRE-VIRTUAL-V2.2.0.md', 'tests/v22-experience.test.mjs',
+  'supabase/migration-v2.3.0.sql', 'GUIA-DE-ATUALIZACAO-V2.3.0.md', 'CHECKLIST-PUBLICACAO-V2.3.0.md',
+  'NOTAS-DE-LANCAMENTO-V2.3.0.md', 'docs/ITENS-PROLOGO-DADOS-E-INTERFACE-V2.3.0.md', 'tests/v23-update.test.mjs'
 ];
 for (const file of required) await access(join(root, file));
 const app = await readFile(join(root, 'app.js'), 'utf8');
@@ -64,7 +66,7 @@ assert.match(app, /character_rolls/);
 assert.match(app, /data-attribute-change/);
 assert.match(app, /data-character-class/);
 assert.match(app, /mode: result\.mode/);
-assert.match(app, /aethra-dice-3d\.js\?v=2\.2\.0/);
+assert.match(app, /aethra-dice-3d\.js\?v=2\.3\.0/);
 assert.match(app, /bpa_award_xp_v12/);
 assert.match(app, /bpa_unlock_ability_v12/);
 assert.match(app, /bpa_purchase_item_v12/);
@@ -81,10 +83,10 @@ assert.match(migration, /character_rolls_select_own/i);
 assert.match(migration, /character_rolls_insert_own/i);
 assert.match(migration, /create or replace function public\.join_campaign/i);
 assert.match(migration, /duelista.*artifice/s);
-assert.match(readme, /v2\.2\.0/i);
+assert.match(readme, /v2\.3\.0/i);
 assert.match(readme, /biblioteca de livros/i);
 assert.match(readme, /biblioteca de livros/i);
-assert.match(html, /v2\.2\.0/);
+assert.match(html, /v2\.3\.0/);
 assert.doesNotMatch(app + sql + migration, /service_role\s*[:=]/i);
 const stl = (await readdir(join(root, 'assets/dice'))).filter(file => file.endsWith('.stl'));
 assert.equal(stl.length, 4, 'A biblioteca deve conter os quatro modelos STL herdados.');
@@ -155,8 +157,8 @@ assert.equal(classArtManifest.compatible_app_version, '2.1.1+');
 assert.equal(miniCatalog.class_art_v211.length, 8);
 assert.match(app, /assets\/classes\/\$\{item\.id\}\/miniature\.png/);
 assert.match(app, /combat-player-miniature/);
-assert.match(app, /settings-class-art-use-custom/);
-assert.match(app, /bpa\.class-art\.use-custom\.v211/);
+assert.doesNotMatch(app, /settings-class-art-use-custom|data-class-art-upload|Imagens personalizadas das classes/);
+assert.match(app, /CLASS_ART_DEFAULTS/);
 console.log(`OK: ${required.length} arquivos obrigatórios, ${stl.length} modelos STL, 32 criaturas, 7 encontros e módulos v1.2 a v1.5 presentes.`);
 
 const npcSql = await readFile(join(root, 'supabase/migration-v1.6.0.sql'), 'utf8');
