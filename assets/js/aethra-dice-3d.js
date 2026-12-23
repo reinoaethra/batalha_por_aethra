@@ -426,30 +426,26 @@ function createScene(renderer, width, height) {
   const goldLight=new THREE.PointLight(0xd7a653,32,22,2); goldLight.position.set(-1,7,2); scene.add(goldLight);
   const fill=new THREE.PointLight(0x7690b7,14,20,2); fill.position.set(4,5,7); scene.add(fill);
 
-  const floor=new THREE.Mesh(new THREE.BoxGeometry(20,.30,12),new THREE.MeshStandardMaterial({color:0x101720,metalness:.58,roughness:.4}));
-  floor.position.y=-.30;floor.receiveShadow=true;scene.add(floor);
-  const floorEdges=new THREE.LineSegments(new THREE.EdgesGeometry(floor.geometry),new THREE.LineBasicMaterial({color:0x80623b,transparent:true,opacity:.55}));
-  floorEdges.position.copy(floor.position);scene.add(floorEdges);
-  const runeRing=new THREE.Mesh(new THREE.TorusGeometry(4.3,.012,5,100),new THREE.MeshBasicMaterial({color:0xb68b4c,transparent:true,opacity:.20}));
-  runeRing.rotation.x=Math.PI/2;runeRing.position.y=TABLE_TOP+.012;scene.add(runeRing);
-  const marks=new THREE.Group();
-  const markMaterial=new THREE.LineBasicMaterial({color:0x987343,transparent:true,opacity:.18});
-  for(let x=-8;x<=8;x+=2){
-    const geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,TABLE_TOP+.008,-5.4),new THREE.Vector3(x,TABLE_TOP+.008,5.4)]);
-    marks.add(new THREE.Line(geometry,markMaterial));
-  }
-  for(let z=-4;z<=4;z+=2){
-    const geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-9.4,TABLE_TOP+.009,z),new THREE.Vector3(9.4,TABLE_TOP+.009,z)]);
-    marks.add(new THREE.Line(geometry,markMaterial));
-  }
-  scene.add(marks);
+  // O dado deve flutuar visualmente sobre a interface, sem mesa, moldura ou base sólida.
+  // O colisor de chão físico continua existindo em createRapierWorld, fora do campo visual.
+  const shadowCanvas=document.createElement('canvas');
+  shadowCanvas.width=256; shadowCanvas.height=256;
+  const shadowContext=shadowCanvas.getContext('2d');
+  const gradient=shadowContext.createRadialGradient(128,128,12,128,128,126);
+  gradient.addColorStop(0,'rgba(0,0,0,.34)');
+  gradient.addColorStop(.42,'rgba(0,0,0,.16)');
+  gradient.addColorStop(1,'rgba(0,0,0,0)');
+  shadowContext.fillStyle=gradient; shadowContext.fillRect(0,0,256,256);
+  const shadowTexture=new THREE.CanvasTexture(shadowCanvas);
+  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(7,7),new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,opacity:.72}));
+  shadow.rotation.x=-Math.PI/2; shadow.position.y=TABLE_TOP-.008; scene.add(shadow);
   renderer.setClearColor(0x05080d,0);
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.22;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));
   renderer.setSize(width,height,false);
-  return {scene,camera,floor,floorEdges,runeRing,marks};
+  return {scene,camera,shadow};
 }
 
 function createRapierWorld(RAPIER) {
