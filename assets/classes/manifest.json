@@ -1,0 +1,197 @@
+{
+  "format": "bpa-class-art-package",
+  "schema_version": "1.1.0",
+  "application": "Batalha por Aethra",
+  "compatible_app_version": "2.1.1+",
+  "class_count": 8,
+  "image_count": 16,
+  "notes": "Miniaturas PNG são renders 2D de aparência tridimensional com transparência; não são malhas 3D editáveis STL/OBJ/GLB.",
+  "classes": [
+    {
+      "class_key": "guardiao",
+      "display_name": "Guerreiro",
+      "presentation_gender": "masculina",
+      "profile_path": "assets/classes/guardiao/profile.jpg",
+      "miniature_path": "assets/classes/guardiao/miniature.png",
+      "profile": {
+        "format": "image/jpeg",
+        "width": 1024,
+        "height": 1024
+      },
+      "miniature": {
+        "format": "image/png",
+        "width": 768,
+        "height": 1024,
+        "transparent_background": true,
+        "source_dimensions": [
+          756,
+          1344
+        ],
+        "cutout_method": "opencv_grabcut_refined"
+      }
+    },
+    {
+      "class_key": "paladino",
+      "display_name": "Paladino",
+      "presentation_gender": "masculina",
+      "profile_path": "assets/classes/paladino/profile.jpg",
+      "miniature_path": "assets/classes/paladino/miniature.png",
+      "profile": {
+        "format": "image/jpeg",
+        "width": 1024,
+        "height": 1024
+      },
+      "miniature": {
+        "format": "image/png",
+        "width": 768,
+        "height": 1024,
+        "transparent_background": true,
+        "source_dimensions": [
+          756,
+          1344
+        ],
+        "cutout_method": "opencv_grabcut_refined"
+      }
+    },
+    {
+      "class_key": "arcanista",
+      "display_name": "Arcano",
+      "presentation_gender": "masculina",
+      "profile_path": "assets/classes/arcanista/profile.jpg",
+      "miniature_path": "assets/classes/arcanista/miniature.png",
+      "profile": {
+        "format": "image/jpeg",
+        "width": 1024,
+        "height": 1024
+      },
+      "miniature": {
+        "format": "image/png",
+        "width": 768,
+        "height": 1024,
+        "transparent_background": true,
+        "source_dimensions": [
+          756,
+          1344
+        ],
+        "cutout_method": "opencv_grabcut_refined"
+      }
+    },
+    {
+      "class_key": "explorador",
+      "display_name": "Patrulheiro",
+      "presentation_gender": "feminina",
+      "profile_path": "assets/classes/explorador/profile.jpg",
+      "miniature_path": "assets/classes/explorador/miniature.png",
+      "profile": {
+        "format": "image/jpeg",
+        "width": 1024,
+        "height": 1024
+      },
+      "miniature": {
+        "format": "image/png",
+        "width": 768,
+        "height": 1024,
+        "transparent_background": true,
+        "source_dimensions": [
+          756,
+          1344
+        ],
+        "cutout_method": "opencv_grabcut_refined"
+      }
+    },
+    {
+      "class_key": "duelista",
+      "display_name": "Assassino",
+      "presentation_gender": "feminina",
+      "profile_path": "assets/classes/duelista/profile.jpg",
+      "miniature_path": "assets/classes/duelista/miniature.png",
+      "profile": {
+        "format": "image/jpeg",
+        "width": 1024,
+        "height": 1024
+      },
+      "miniature": {
+        "format": "image/png",
+        "width": 768,
+        "height": 1024,
+        "transparent_background": true,
+        "source_dimensions": [
+          756,
+          1344
+        ],
+        "cutout_method": "opencv_grabcut_refined"
+      }
+    },
+    {
+      "class_key": "oraculo",
+      "display_name": "Clérigo",
+      "presentation_gender": "feminina",
+      "profile_path": "assets/classes/oraculo/profile.jpg",
+      "miniature_path": "assets/classes/oraculo/miniature.png",
+      "profile": {
+        "format": "image/jpeg",
+        "width": 1024,
+        "height": 1024
+      },
+      "miniature": {
+        "format": "image/png",
+        "width": 768,
+        "height": 1024,
+        "transparent_background": true,
+        "source_dimensions": [
+          756,
+          1344
+        ],
+        "cutout_method": "opencv_grabcut_refined"
+      }
+    },
+    {
+      "class_key": "artifice",
+      "display_name": "Invocador",
+      "presentation_gender": "masculina",
+      "profile_path": "assets/classes/artifice/profile.jpg",
+      "miniature_path": "assets/classes/artifice/miniature.png",
+      "profile": {
+        "format": "image/jpeg",
+        "width": 1024,
+        "height": 1024
+      },
+      "miniature": {
+        "format": "image/png",
+        "width": 768,
+        "height": 1024,
+        "transparent_background": true,
+        "source_dimensions": [
+          756,
+          1344
+        ],
+        "cutout_method": "opencv_grabcut_refined"
+      }
+    },
+    {
+      "class_key": "druida",
+      "display_name": "Druida",
+      "presentation_gender": "feminina",
+      "profile_path": "assets/classes/druida/profile.jpg",
+      "miniature_path": "assets/classes/druida/miniature.png",
+      "profile": {
+        "format": "image/jpeg",
+        "width": 1024,
+        "height": 1024
+      },
+      "miniature": {
+        "format": "image/png",
+        "width": 768,
+        "height": 1024,
+        "transparent_background": true,
+        "source_dimensions": [
+          756,
+          1344
+        ],
+        "cutout_method": "opencv_grabcut_refined"
+      }
+    }
+  ],
+  "release": "2.1.1",
+  "release_note": "A v2.1.1 inclui os oito retratos e miniaturas PNG como arte padrão local, integrados à formação da companhia no combate."
+}
