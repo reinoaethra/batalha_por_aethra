@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-// Batalha por Aethra v2.1.0 — classes simplificadas, sala de espera, avisos, imagens e configurações.
+// Batalha por Aethra v2.1.1 — miniaturas oficiais das oito classes integradas ao combate.
 import { ATTRIBUTE_DEFS, ATTRIBUTE_KEYS, ATTRIBUTE_BUDGET, ATTRIBUTE_MIN, ATTRIBUTE_MAX, CLASS_OPTIONS, ANCESTRIES, SKILLS, PROFICIENCY_BONUS, modifier, formatModifier, validateAttributes, deriveStats, rollD20 } from './assets/js/character-rules.js';
 import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus, questProgressPercent, questStatusLabel, levelMilestoneStatus } from './assets/js/adventure-rules.js';
 import { availableStoryOptions } from './assets/js/narrative-rules.js';
@@ -59,11 +59,11 @@ const state = {
 
 async function loadExplorationAssets() {
   const [mapsResponse, npcsResponse, combatResponse, dialoguesResponse, economyResponse] = await Promise.all([
-    fetch('./assets/exploration/maps.json?v=2.1.0'),
-    fetch('./assets/npcs/catalogo-publico.json?v=2.1.0'),
-    fetch('./assets/combat/catalog-v15.json?v=2.1.0'),
-    fetch('./assets/npcs/dialogos-v16.json?v=2.1.0'),
-    fetch('./assets/economy/shops-v17.json?v=2.1.0')
+    fetch('./assets/exploration/maps.json?v=2.1.1'),
+    fetch('./assets/npcs/catalogo-publico.json?v=2.1.1'),
+    fetch('./assets/combat/catalog-v15.json?v=2.1.1'),
+    fetch('./assets/npcs/dialogos-v16.json?v=2.1.1'),
+    fetch('./assets/economy/shops-v17.json?v=2.1.1')
   ]);
   if (!mapsResponse.ok || !npcsResponse.ok || !combatResponse.ok || !dialoguesResponse.ok || !economyResponse.ok) throw new Error('Não foi possível carregar os catálogos de exploração, NPCs, combate e comércio.');
   const [mapsData, npcsData, combatData, dialoguesData, economyData] = await Promise.all([mapsResponse.json(), npcsResponse.json(), combatResponse.json(), dialoguesResponse.json(), economyResponse.json()]);
@@ -180,11 +180,12 @@ function authModal(mode = 'login') {
 function settingsModal() {
   const saved = getSavedConfig();
   const theme = localStorage.getItem('bpa.dice.theme.v1') || 'ixalan';
+  const useCustomClassArt = localStorage.getItem('bpa.class-art.use-custom.v211') === 'true';
   const themeOptions = [['ixalan','Ixalan bronze'],['aethra','Ouro de Aethra'],['obsidian','Obsidiana'],['glacial','Prata glacial'],['runes','Runas de Aethra'],['elvish','Numerais Élficos']];
   const artRows = CLASS_OPTIONS.map(item => {
     const profile = classArtUrl(item.id, 'profile');
     const miniature = classArtUrl(item.id, 'miniature');
-    return `<article class="class-art-row"><div class="class-art-ident"><img src="${esc(profile)}" alt="Perfil ${esc(item.name)}"><div><strong>${esc(item.name)}</strong><small>${esc(item.role)}</small></div></div><div class="class-art-fields"><label>Imagem de perfil<input type="file" accept="image/png,image/jpeg,image/webp" data-class-art-upload data-class-key="${item.id}" data-art-type="profile"></label><label>Miniatura de corpo inteiro<input type="file" accept="image/png,image/jpeg,image/webp" data-class-art-upload data-class-key="${item.id}" data-art-type="miniature"></label></div><div class="class-art-preview"><img src="${esc(miniature)}" alt="Miniatura ${esc(item.name)}"><small>Prévia da peça no tabuleiro</small></div></article>`;
+    return `<article class="class-art-row"><div class="class-art-ident"><img src="${esc(profile)}" alt="Perfil ${esc(item.name)}"><div><strong>${esc(item.name)}</strong><small>${esc(item.role)}</small></div></div><div class="class-art-fields"><label>Imagem de perfil<input type="file" accept="image/png,image/jpeg,image/webp" data-class-art-upload data-class-key="${item.id}" data-art-type="profile"></label><label>Miniatura de corpo inteiro<input type="file" accept="image/png,image/jpeg,image/webp" data-class-art-upload data-class-key="${item.id}" data-art-type="miniature"></label></div><div class="class-art-preview"><img src="${esc(miniature)}" alt="Miniatura ${esc(item.name)}"><small>Prévia da miniatura em combate</small></div></article>`;
   }).join('');
   openModal(`
     <div class="modal-kicker">Configurações pessoais e da campanha</div>
@@ -202,7 +203,7 @@ function settingsModal() {
       <div class="field"><label for="settings-dice-theme">TEMA DOS DADOS</label><select id="settings-dice-theme">${themeOptions.map(([id,label]) => `<option value="${id}" ${theme === id ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
     </div>
     <div class="settings-section"><div class="settings-section-heading"><h3>3. Imagens das classes</h3><small>Envie um retrato e uma miniatura para cada classe. A coleção do anfitrião é compartilhada com a companhia.</small></div>
-      <div class="notice">Formatos PNG, JPG ou WebP · até 4 MB por imagem. O retrato aparece nas fichas; a miniatura de corpo inteiro aparece no combate e no tabuleiro. A arte da sua conta funciona como alternativa; a arte do anfitrião é compartilhada com a companhia.</div><p class="field-hint"><a href="./docs/prompts/Batalha-por-Aethra-Prompts-IA-Perfis-das-Classes-v2.1.0.pdf" target="_blank" rel="noopener">PDF: prompts para retratos</a> · <a href="./docs/prompts/Batalha-por-Aethra-Prompts-IA-Miniaturas-3D-das-Classes-v2.1.0.pdf" target="_blank" rel="noopener">PDF: prompts para miniaturas de corpo inteiro</a></p>
+      <div class="notice">As oito imagens oficiais desta atualização já acompanham o jogo. Por padrão, elas são exibidas para todos os jogadores. Você pode ativar as imagens personalizadas enviadas ao Supabase e, se desejar, substituir um retrato ou uma miniatura com PNG, JPG ou WebP (até 4 MB).</div><label class="class-art-custom-toggle"><input id="settings-class-art-use-custom" type="checkbox" ${useCustomClassArt ? 'checked' : ''}> Usar imagens personalizadas salvas no Supabase em vez das imagens oficiais</label><p class="field-hint"><a href="./docs/prompts/Batalha-por-Aethra-Prompts-IA-Perfis-das-Classes-v2.1.0.pdf" target="_blank" rel="noopener">PDF: prompts para retratos</a> · <a href="./docs/prompts/Batalha-por-Aethra-Prompts-IA-Miniaturas-3D-das-Classes-v2.1.0.pdf" target="_blank" rel="noopener">PDF: prompts para miniaturas de corpo inteiro</a></p>
       <div class="class-art-manager">${artRows}</div>
     </div>
     <div class="settings-section settings-danger-section"><div class="settings-section-heading"><h3>4. Excluir conta</h3><small>Remove sua conta e os dados vinculados.</small></div>
@@ -575,14 +576,18 @@ async function rollCheckModal(characterId, attributeKey = 'forca') {
   `);
 }
 
+// Arte padrão distribuída junto do site. As imagens enviadas pelo usuário/anfitrião
+// no Storage continuam podendo substituir estes padrões sem alterar a campanha.
 const CLASS_ART_DEFAULTS = Object.fromEntries(CLASS_OPTIONS.map(item => [item.id, {
-  profile: `./assets/miniatures/classes/${item.portrait}`,
-  miniature: `./assets/miniatures/classes/${item.miniature || item.portrait}`
+  profile: `./assets/classes/${item.id}/profile.jpg`,
+  miniature: `./assets/classes/${item.id}/miniature.png`
 }]));
 function className(key) { return CLASS_OPTIONS.find(item => item.id === key)?.name || 'Aventureiro'; }
 function classArtUrl(key, kind = 'profile') {
   const record = state.classArt?.[key];
-  return (kind === 'miniature' ? record?.miniature_url : record?.profile_url) || CLASS_ART_DEFAULTS[key]?.[kind] || './assets/miniatures/classes/warrior.png';
+  const customEnabled = localStorage.getItem('bpa.class-art.use-custom.v211') === 'true';
+  const customUrl = kind === 'miniature' ? record?.miniature_url : record?.profile_url;
+  return (customEnabled ? customUrl : null) || CLASS_ART_DEFAULTS[key]?.[kind] || './assets/miniatures/classes/warrior.png';
 }
 function portraitFor(key) { return classArtUrl(key, 'profile'); }
 function miniatureFor(key) { return classArtUrl(key, 'miniature'); }
@@ -620,6 +625,7 @@ async function uploadClassArt(classKey, artType, file) {
   const saved = await state.client.from('bpa_class_art_v21').upsert(record, { onConflict: 'owner_id,class_key' });
   if (saved.error) throw saved.error;
   await loadClassArt(state.activeCampaign?.created_by || state.user.id);
+  localStorage.setItem('bpa.class-art.use-custom.v211', 'true');
   showToast(`${artType === 'profile' ? 'Imagem de perfil' : 'Miniatura'} de ${className(classKey)} atualizada.`);
   settingsModal();
 }
@@ -674,7 +680,7 @@ function renderLanding() {
       <article class="feature-card"><div class="feature-icon">✧</div><h3>Mestre Virtual</h3><p>A plataforma apresenta cenas, NPCs, desafios e acontecimentos conforme o estado da campanha.</p></article>
       <article class="feature-card"><div class="feature-icon">⚔</div><h3>Combates táticos</h3><p>Encontros com turnos, dados, miniaturas e comportamentos próprios para cada criatura.</p></article>
     </section>
-    <div class="section-heading"><div><h2>O primeiro passo da jornada</h2><p>Crie sua conta, reúna a companhia e deixe o Mestre Virtual conduzir a aventura.</p></div><span class="tag">Versão 2.1.0 · Mestre Virtual</span></div>
+    <div class="section-heading"><div><h2>O primeiro passo da jornada</h2><p>Crie sua conta, reúna a companhia e deixe o Mestre Virtual conduzir a aventura.</p></div><span class="tag">Versão 2.1.1 · Mestre Virtual</span></div>
     <div class="notice">Para começar, basta criar uma campanha e compartilhar o código. Cada jogador cria uma ficha simples na sala de espera, escolhe uma classe e marca Pronto. Quando todos estiverem preparados, o anfitrião inicia a aventura. O Mestre Virtual apresenta a história, organiza decisões, desafios, exploração, NPCs e combates.</div>
   `;
 }
@@ -938,7 +944,7 @@ function renderCombatPanel() {
       const protection = Number(effect.shield || effect.damage_reduction || 0) > 0 || effect.guard_ally === true;
       return healingTargetValid || (protection && Number(player.hp_current) > 0);
     }).map(item => `<button class="button button-outline button-small" data-action="combat-action" data-combat-action="ability" data-ability-key="${esc(item.ability_key)}" data-target-id="${esc(player.character_id)}">${esc(item.name)}</button>`).join('') : '';
-    return `<article class="combat-party-card ${current ? 'is-current-turn' : ''} ${Number(player.hp_current)<=0 ? 'combatant-defeated' : ''}"><div class="combat-party-heading"><img class="combat-player-miniature" src="${esc(miniatureFor(player.class_key))}" alt=""><strong>${esc(player.name)}</strong><span>${esc(className(player.class_key))} · Nv. ${Number(player.level)||1}</span></div><div class="combat-health-line"><span>PV ${Math.max(0,Number(player.hp_current)||0)} / ${Number(player.hp_max)||1}</span><span>CA ${Number(player.armor_class)||10}</span></div><div class="combat-health-track"><i style="width:${health}%"></i></div><div class="combat-resource-line"><span>Recurso ${Number(player.resource_current)||0}/${Number(player.resource_max)||0}</span><div class="combat-resource-track"><i style="width:${resourcePct}%"></i></div></div>${Number(player.hp_current)<=0 ? `<small class="combat-defeated-label">Caído</small>${potionAction}${allyAbilities ? `<div class="combat-target-actions">${allyAbilities}</div>` : ''}` : `${potionAction}${allyAbilities ? `<div class="combat-target-actions">${allyAbilities}</div>` : ''}`}</article>`;
+    return `<article class="combat-party-card ${current ? 'is-current-turn' : ''} ${Number(player.hp_current)<=0 ? 'combatant-defeated' : ''}"><div class="combat-party-heading"><div class="combat-player-figure"><img class="combat-player-miniature" src="${esc(miniatureFor(player.class_key))}" alt="Miniatura de ${esc(className(player.class_key))}" loading="lazy"></div><div class="combat-party-ident"><strong>${esc(player.name)}</strong><span>${esc(className(player.class_key))} · Nv. ${Number(player.level)||1}</span></div></div><div class="combat-health-line"><span>PV ${Math.max(0,Number(player.hp_current)||0)} / ${Number(player.hp_max)||1}</span><span>CA ${Number(player.armor_class)||10}</span></div><div class="combat-health-track"><i style="width:${health}%"></i></div><div class="combat-resource-line"><span>Recurso ${Number(player.resource_current)||0}/${Number(player.resource_max)||0}</span><div class="combat-resource-track"><i style="width:${resourcePct}%"></i></div></div>${Number(player.hp_current)<=0 ? `<small class="combat-defeated-label">Caído</small>${potionAction}${allyAbilities ? `<div class="combat-target-actions">${allyAbilities}</div>` : ''}` : `${potionAction}${allyAbilities ? `<div class="combat-target-actions">${allyAbilities}</div>` : ''}`}</article>`;
   }).join('');
   const abilityActions = supportAbilities.filter(item => item.effect?.revive !== true).map(item => `<button class="button button-outline button-small" data-action="combat-action" data-combat-action="ability" data-ability-key="${esc(item.ability_key)}" data-target-id="${esc(ownParticipant.character_id)}" title="${esc(item.description)} · Custa ${Number(item.resource_cost || 0)} recurso(s)">${esc(item.name)}</button>`).join('');
   const ownPotionAction = ownTurn && ownParticipant && Number(ownParticipant.hp_current) < Number(ownParticipant.hp_max)
@@ -959,7 +965,7 @@ async function playExplorationDice(result, title) {
   document.body.append(overlay);
   const resultHtml = `<div class="v426-universal-final"><span>${successLabel}</span><strong>${roll.total}</strong><small>D20 ${roll.natural} · Bônus ${formatModifier(roll.bonus)} · ${esc(roll.skill_key || 'Perícia')} · CD ${roll.dc}</small></div>`;
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.1.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.1.1');
     await diceModule.play(overlay,{dice:[{sides:20,value:Number(roll.natural)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(title||'Investigação'),kicker:`${String(roll.skill_key||'PERÍCIA').toUpperCase()} · ${String(roll.character_name||'AVENTUREIRO').toUpperCase()}`,seed:(Date.now() ^ Number(roll.natural)*997)>>>0,resultHtml});
   } catch (error) {
     console.error('Animação D20 de exploração indisponível:',error);
@@ -1209,7 +1215,7 @@ async function showPromptDiceResult(value, prompt) {
   const success = Number(value) >= Number(prompt?.difficulty || 1);
   const resultHtml = `<div class="v426-universal-final"><span>${success ? 'SUCESSO' : 'FALHA'}</span><strong>${value}</strong><small>D${Number(prompt?.die_sides || 20)} · dificuldade ${Number(prompt?.difficulty || 1)}+</small></div>`;
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.1.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.1.1');
     await diceModule.play(overlay,{dice:[{sides:Number(prompt?.die_sides || 20),value:Number(value)}],theme:localStorage.getItem('bpa.dice.theme.v1')||'ixalan',title:esc(prompt?.prompt||'Rolagem solicitada pelo Mestre Virtual'),kicker:'DESAFIO DA AVENTURA',resultHtml});
   } catch(error) {
     console.warn('Renderização do dado indisponível:',error);
@@ -1697,7 +1703,7 @@ async function submitRollCheck(form) {
   overlay.setAttribute('aria-label', `Resultado de teste: ${naturalLabel}`);
   document.body.append(overlay);
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.1.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.1.1');
     await diceModule.play(overlay, {
       dice: result.rolls.map(value => ({ sides: 20, value })),
       theme: String(data.get('theme') || 'ixalan'),
@@ -2140,6 +2146,12 @@ modalRoot.addEventListener('change', async event => {
   if (event.target?.id === 'settings-dice-theme') {
     localStorage.setItem('bpa.dice.theme.v1', event.target.value);
     showToast('Tema dos dados salvo neste dispositivo.');
+    return;
+  }
+  if (event.target?.id === 'settings-class-art-use-custom') {
+    localStorage.setItem('bpa.class-art.use-custom.v211', event.target.checked ? 'true' : 'false');
+    showToast(event.target.checked ? 'Imagens personalizadas ativadas.' : 'Imagens oficiais das classes ativadas.');
+    settingsModal();
     return;
   }
   if (event.target?.matches('[data-class-art-upload]') && event.target.files?.[0]) {

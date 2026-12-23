@@ -37,7 +37,18 @@ const required = [
   'docs/CLASSES-E-IMAGENS-V2.1.0.md',
   'docs/prompts/Batalha-por-Aethra-Prompts-IA-Perfis-das-Classes-v2.1.0.pdf',
   'docs/prompts/Batalha-por-Aethra-Prompts-IA-Miniaturas-3D-das-Classes-v2.1.0.pdf',
-  'tests/v21-onboarding.test.mjs'
+  'tests/v21-onboarding.test.mjs',
+  'assets/classes/manifest.json', 'assets/classes/guardiao/profile.jpg', 'assets/classes/guardiao/miniature.png',
+  'assets/classes/paladino/profile.jpg', 'assets/classes/paladino/miniature.png',
+  'assets/classes/arcanista/profile.jpg', 'assets/classes/arcanista/miniature.png',
+  'assets/classes/explorador/profile.jpg', 'assets/classes/explorador/miniature.png',
+  'assets/classes/duelista/profile.jpg', 'assets/classes/duelista/miniature.png',
+  'assets/classes/oraculo/profile.jpg', 'assets/classes/oraculo/miniature.png',
+  'assets/classes/artifice/profile.jpg', 'assets/classes/artifice/miniature.png',
+  'assets/classes/druida/profile.jpg', 'assets/classes/druida/miniature.png',
+  'GUIA-DE-ATUALIZACAO-V2.1.1.md', 'CHECKLIST-PUBLICACAO-V2.1.1.md',
+  'NOTAS-DE-LANCAMENTO-V2.1.1.md', 'docs/INTEGRACAO-MINIATURAS-CLASSES-V2.1.1.md',
+  'tests/class-miniatures-v211.test.mjs'
 ];
 for (const file of required) await access(join(root, file));
 const app = await readFile(join(root, 'app.js'), 'utf8');
@@ -51,7 +62,7 @@ assert.match(app, /character_rolls/);
 assert.match(app, /data-attribute-change/);
 assert.match(app, /data-character-class/);
 assert.match(app, /mode: result\.mode/);
-assert.match(app, /aethra-dice-3d\.js\?v=2\.1\.0/);
+assert.match(app, /aethra-dice-3d\.js\?v=2\.1\.1/);
 assert.match(app, /bpa_award_xp_v12/);
 assert.match(app, /bpa_unlock_ability_v12/);
 assert.match(app, /bpa_purchase_item_v12/);
@@ -68,10 +79,10 @@ assert.match(migration, /character_rolls_select_own/i);
 assert.match(migration, /character_rolls_insert_own/i);
 assert.match(migration, /create or replace function public\.join_campaign/i);
 assert.match(migration, /duelista.*artifice/s);
-assert.match(readme, /v2\.1\.0/i);
+assert.match(readme, /v2\.1\.1/i);
 assert.match(readme, /biblioteca de livros/i);
 assert.match(readme, /biblioteca de livros/i);
-assert.match(html, /v2\.1\.0/);
+assert.match(html, /v2\.1\.1/);
 assert.doesNotMatch(app + sql + migration, /service_role\s*[:=]/i);
 const stl = (await readdir(join(root, 'assets/dice'))).filter(file => file.endsWith('.stl'));
 assert.equal(stl.length, 4, 'A biblioteca deve conter os quatro modelos STL herdados.');
@@ -134,6 +145,15 @@ const miniCatalog = JSON.parse(await readFile(join(root, 'assets/miniatures/cata
 assert.equal(miniCatalog.classes.length, 9, 'Devem existir 9 miniaturas de classes.');
 assert.equal(miniCatalog.monsters_png.length, 32, 'Devem existir 32 miniaturas PNG de monstros.');
 assert.equal(miniCatalog.npcs.length, 12, 'Devem existir miniaturas/tokens para os 12 NPCs.');
+const classArtManifest = JSON.parse(await readFile(join(root, 'assets/classes/manifest.json'), 'utf8'));
+assert.equal(classArtManifest.class_count, 8);
+assert.equal(classArtManifest.image_count, 16);
+assert.equal(classArtManifest.compatible_app_version, '2.1.1+');
+assert.equal(miniCatalog.class_art_v211.length, 8);
+assert.match(app, /assets\/classes\/\$\{item\.id\}\/miniature\.png/);
+assert.match(app, /combat-player-miniature/);
+assert.match(app, /settings-class-art-use-custom/);
+assert.match(app, /bpa\.class-art\.use-custom\.v211/);
 console.log(`OK: ${required.length} arquivos obrigatórios, ${stl.length} modelos STL, 32 criaturas, 7 encontros e módulos v1.2 a v1.5 presentes.`);
 
 const npcSql = await readFile(join(root, 'supabase/migration-v1.6.0.sql'), 'utf8');

@@ -1,46 +1,32 @@
-# Batalha por Aethra — v2.1.0
+# Batalha por Aethra — v2.1.1
 
-**RPG cooperativo de fantasia com Mestre Virtual.** Esta atualização deixa a entrada de novos jogadores mais simples, acrescenta personalização visual das classes e reforça os fluxos da sala de espera, narrativa, votações e combate.
+Atualização visual sobre a v2.1.0. Integra as oito imagens oficiais recebidas para as classes, sem modificar o banco de dados.
 
-## Destaques da v2.1.0
+## Miniaturas e perfis padrão
 
-- Oito classes: Guerreiro, Paladino, Arcano, Patrulheiro, Assassino, Clérigo, Invocador e Druida.
-- Clérigo com cura própria, cura de aliados e Ressurreição de aliado caído.
-- Anfitrião pode criar campanha antes de criar personagem; todos concluem suas fichas na sala de espera e marcam Pronto.
-- Upload separado de imagem de perfil e miniatura de corpo inteiro para cada classe.
-- Dois PDFs com prompts de IA para os perfis e imagens de corpo inteiro das oito classes.
-- Popups de narrativa e ações de votação direcionada integrados ao controlador principal.
-- Habilidades ativas com recarga de cinco turnos próprios.
-- Configurações para testar/reconectar ao Supabase mantendo a sessão no mesmo projeto, tema pessoal dos dados e exclusão segura da conta.
+- Guerreiro, Paladino, Arcano e Invocador: apresentação masculina.
+- Patrulheiro, Assassino, Clérigo e Druida: apresentação feminina.
+- Os oito retratos são usados no seletor de classe, fichas e sala da companhia.
+- As oito miniaturas PNG transparentes são usadas nas peças visuais dos participantes no painel de combate.
+- Por padrão, os novos retratos e tokens locais são exibidos para todos.
+- Em Configurações, é possível ativar imagens personalizadas armazenadas no Supabase; o envio de uma nova imagem ativa essa opção automaticamente neste navegador.
+
+Os PNGs são renders 2D com aparência de estatuetas e pedestal. Não são modelos geométricos STL/OBJ/GLB.
 
 ## Instalação
 
-1. Faça backup do repositório e do Supabase.
-2. No SQL Editor do projeto **Batalha por Aethra**, execute uma única vez `supabase/migration-v2.1.0.sql`.
-3. Atualize o GitHub Pages com o conteúdo desta pasta, mesclando pastas e substituindo arquivos correspondentes.
-4. Preserve `config.js` com a URL e a chave pública publishable/anon do projeto. O arquivo não acompanha o ZIP.
-5. Publique o repositório e atualize o navegador com `Ctrl + F5`.
-6. Publique a Edge Function `delete-account` pelo painel Supabase, usando `supabase/functions/delete-account/index.ts`. O passo a passo está em `GUIA-DE-ATUALIZACAO-V2.1.0.md`.
+1. Faça backup do repositório.
+2. Extraia o ZIP v2.1.1 e mescle o conteúdo desta pasta na raiz do repositório GitHub Pages.
+3. Preserve `config.js` e a conexão existente do Supabase.
+4. **Não execute SQL:** esta atualização contém apenas arquivos estáticos, JavaScript, CSS e documentação; não há alteração de schema, RPC, RLS ou Storage.
+5. Publique e atualize com `Ctrl + F5`.
 
-A migração v2.1.0 parte de um banco já atualizado até v2.0.0. Não execute migrações antigas novamente.
+## Limite do tabuleiro
 
-## Documentos principais
+A v2.1.1 passa a exibir as peças oficiais na formação da companhia no painel de combate. A versão-base ainda não possui tabuleiro tático em células com posicionamento e movimentação livre; as novas imagens já estão no resolvedor central para serem reutilizadas quando esse módulo for desenvolvido.
 
-- `GUIA-DE-ATUALIZACAO-V2.1.0.md`
-- `CHECKLIST-PUBLICACAO-V2.1.0.md`
-- `NOTAS-DE-LANCAMENTO-V2.1.0.md`
-- `docs/CLASSES-E-IMAGENS-V2.1.0.md`
-- `docs/prompts/Batalha-por-Aethra-Prompts-IA-Perfis-das-Classes-v2.1.0.pdf`
-- `docs/prompts/Batalha-por-Aethra-Prompts-IA-Miniaturas-3D-das-Classes-v2.1.0.pdf`
+## Testes
 
-## Sobre a exclusão de conta
+A suíte verifica os oito pares de imagens, dimensões, transparência dos PNGs, mapeamento dos gêneros de apresentação, caminhos locais padrão e uso das miniaturas no painel de combate. Os testes locais não substituem uma conferência visual no GitHub Pages.
 
-A exclusão usa uma Edge Function porque operações administrativas nunca devem ser executadas diretamente pelo navegador. O arquivo TypeScript do pacote deve ser publicado no projeto Supabase com o nome `delete-account`. Não coloque `service_role` no `config.js`, `app.js` ou no GitHub Pages.
-
-## Escopo adiado
-
-A biblioteca de livros digitais continua planejada para depois da conclusão e validação dos módulos principais da plataforma.
-
-## Limites
-
-O Mestre Virtual usa cenas, diálogos e consequências estruturadas na plataforma; esta versão não adiciona um modelo generativo de conversação livre. Os PDFs produzem referências em imagem; a geração de uma malha 3D editável requer ferramenta de imagem-para-3D e revisão da geometria. Os testes automatizados locais não substituem a validação real no Supabase e entre dispositivos.
+A biblioteca de livros digitais continua planejada para depois da conclusão dos módulos da plataforma.
