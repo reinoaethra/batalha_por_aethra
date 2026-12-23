@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-// Batalha por Aethra v2.3.0 — raridades, introdução narrativa, dados flutuantes e correções de interface.
+// Batalha por Aethra v2.4.0 — raridades, introdução narrativa, dados flutuantes e correções de interface.
 import { ATTRIBUTE_DEFS, ATTRIBUTE_KEYS, ATTRIBUTE_BUDGET, ATTRIBUTE_MIN, ATTRIBUTE_MAX, CLASS_OPTIONS, ANCESTRIES, SKILLS, PROFICIENCY_BONUS, modifier, formatModifier, validateAttributes, deriveStats, rollD20 } from './assets/js/character-rules.js';
 import { xpProgress, formatXp, summarizeLoadout, equipmentAttributeBonus, questProgressPercent, questStatusLabel, levelMilestoneStatus } from './assets/js/adventure-rules.js';
 import { availableStoryOptions } from './assets/js/narrative-rules.js';
@@ -65,16 +65,19 @@ const state = {
   skipNextCombatHelpPopup: false,
   lastTargetedPopupKey: null,
   page: 'home',
-  promptError: null
+  promptError: null,
+  settingsTab: 'connection',
+  masterPopupDismissed: false,
+  storyEventActivationBusy: false
 };
 
 async function loadExplorationAssets() {
   const [mapsResponse, npcsResponse, combatResponse, dialoguesResponse, economyResponse] = await Promise.all([
-    fetch('./assets/exploration/maps.json?v=2.3.0'),
-    fetch('./assets/npcs/catalogo-publico.json?v=2.3.0'),
-    fetch('./assets/combat/catalog-v15.json?v=2.3.0'),
-    fetch('./assets/npcs/dialogos-v16.json?v=2.3.0'),
-    fetch('./assets/economy/shops-v17.json?v=2.3.0')
+    fetch('./assets/exploration/maps.json?v=2.4.0'),
+    fetch('./assets/npcs/catalogo-publico.json?v=2.4.0'),
+    fetch('./assets/combat/catalog-v15.json?v=2.4.0'),
+    fetch('./assets/npcs/dialogos-v16.json?v=2.4.0'),
+    fetch('./assets/economy/shops-v17.json?v=2.4.0')
   ]);
   if (!mapsResponse.ok || !npcsResponse.ok || !combatResponse.ok || !dialoguesResponse.ok || !economyResponse.ok) throw new Error('Não foi possível carregar os catálogos de exploração, NPCs, combate e comércio.');
   const [mapsData, npcsData, combatData, dialoguesData, economyData] = await Promise.all([mapsResponse.json(), npcsResponse.json(), combatResponse.json(), dialoguesResponse.json(), economyResponse.json()]);
@@ -168,9 +171,11 @@ function openModal(content, wide = false) {
   first?.focus({ preventScroll: true });
 }
 function closeModal() {
+  if (modalRoot.querySelector('.master-story-modal')) state.masterPopupDismissed = true;
   modalRoot.classList.remove('open','combat-open');
   modalRoot.innerHTML = '';
   document.body.style.overflow = '';
+  if (state.activeCampaign?.status === 'active') queueMicrotask(() => maybeShowTargetedPromptPopup());
 }
 function authModal(mode = 'login') {
   const registering = mode === 'register';
@@ -188,40 +193,79 @@ function authModal(mode = 'login') {
     <p class="field-hint" style="margin:14px 0 0">${registering ? 'Já possui uma conta?' : 'Ainda não possui uma conta?'} <a href="#" class="dice-lab-link" data-action="${registering ? 'auth-login' : 'auth-register'}">${registering ? 'Entrar' : 'Criar conta'}</a></p>
   `);
 }
-function settingsModal() {
-  const saved = getSavedConfig();
-  const theme = localStorage.getItem('bpa.dice.theme.v1') || 'ixalan';
+function renderSettingsPanel(tab, theme, connected) {
   const themeOptions = [['ixalan','Ixalan bronze'],['aethra','Ouro de Aethra'],['obsidian','Obsidiana'],['glacial','Prata glacial'],['runes','Runas de Aethra'],['elvish','Numerais Élficos']];
+  if (tab === 'connection') return `
+    <section class="settings-pane" aria-labelledby="settings-pane-title">
+      <div class="eyebrow">Conexão</div><h3 id="settings-pane-title">Conectar ao Supabase</h3>
+      <p>Verifique a comunicação com o projeto da campanha e restaure a conexão deste navegador.</p>
+      <div class="settings-connection-state ${connected ? 'is-connected' : 'is-disconnected'}"><i></i><span>${connected ? 'Conexão configurada neste navegador' : 'Conexão aguardando restabelecimento'}</span></div>
+      <button class="button button-primary" type="button" data-action="settings-reconnect">${connected ? 'Reconectar / testar conexão' : 'Reconectar ao Supabase'}</button>
+      <small class="field-hint">A plataforma utiliza a URL e a chave pública já configuradas. Nenhuma chave administrativa é solicitada aqui.</small>
+    </section>`;
+  if (tab === 'dice') return `
+    <section class="settings-pane" aria-labelledby="settings-pane-title">
+      <div class="eyebrow">Preferências pessoais</div><h3 id="settings-pane-title">Aparência dos dados</h3>
+      <p>Escolha o tema que somente você verá nas suas rolagens. Os outros jogadores continuam usando seus próprios temas.</p>
+      <div class="field"><label for="settings-dice-theme">TEMA DOS DADOS</label><select id="settings-dice-theme">${themeOptions.map(([id,label]) => `<option value="${id}" ${theme === id ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+      <div class="settings-dice-preview" data-theme="${esc(theme)}" aria-live="polite">
+        <div class="settings-dice-preview-heading"><span>PRÉ-VISUALIZAÇÃO</span><small>${esc(themeOptions.find(x=>x[0]===theme)?.[1] || 'Tema selecionado')}</small></div>
+        <div class="settings-dice-preview-stage"><div class="settings-die-shape settings-die-d20"><b>20</b><small>D20</small></div><div class="settings-die-shape settings-die-d12"><b>12</b><small>D12</small></div><div class="settings-die-shape settings-die-d6"><b>6</b><small>D6</small></div></div>
+        <p>Os símbolos e numerais seguem o tema escolhido durante as rolagens animadas.</p>
+      </div>
+    </section>`;
+  return `
+    <section class="settings-pane settings-pane-danger" aria-labelledby="settings-pane-title">
+      <div class="eyebrow">Conta</div><h3 id="settings-pane-title">Excluir conta</h3>
+      <p>A exclusão remove permanentemente sua conta, os personagens de sua propriedade, sua participação em campanhas e as campanhas que você criou.</p>
+      <div class="notice notice-danger">Esta ação não pode ser desfeita. Exporte os salvamentos das companhias antes de continuar.</div>
+      <button class="button button-danger" type="button" data-action="delete-account">Excluir minha conta</button>
+      <small class="field-hint">A exclusão utiliza a função segura <code>delete-account</code> publicada no Supabase.</small>
+    </section>`;
+}
+function settingsModal(tab = state.settingsTab || 'connection') {
+  state.settingsTab = ['connection','dice','account'].includes(tab) ? tab : 'connection';
+  const theme = localStorage.getItem('bpa.dice.theme.v1') || 'ixalan';
+  const tabs = [['connection','Conexão','⟳'],['dice','Dados','◇'],['account','Conta','♙']];
   openModal(`
-    <div class="settings-modal-content">
-      <div class="modal-kicker">Preferências da companhia</div>
-      <h2>Configurações</h2>
-      <section class="settings-section">
-        <div class="settings-section-heading"><h3>1. Conexão</h3><small>Conecte ou teste o Supabase deste navegador.</small></div>
-        <form id="settings-form" data-form="settings" class="form-stack">
-          <div class="field"><label for="supabase-url">URL DO PROJETO</label><input id="supabase-url" name="url" type="url" required placeholder="https://seu-projeto.supabase.co" value="${esc(saved.url || SUPABASE_URL || '')}"></div>
-          <div class="field"><label for="supabase-key">CHAVE PÚBLICA (PUBLISHABLE / ANON)</label><textarea id="supabase-key" name="key" required rows="2" placeholder="sb_publishable_... ou chave anon antiga">${esc(saved.key || SUPABASE_ANON_KEY || '')}</textarea></div>
-          <div class="notice">Nunca use a chave <strong>service_role</strong> ou uma chave <strong>secret</strong> no site.</div>
-          <div id="settings-feedback"></div>
-          <div class="settings-inline-actions"><button class="button button-outline button-small" type="button" data-action="check-connection">Testar conexão</button><button class="button button-primary button-small" type="submit">Salvar / reconectar</button></div>
-        </form>
-      </section>
-      <section class="settings-section">
-        <div class="settings-section-heading"><h3>2. Dados</h3><small>O tema escolhido aparece somente para você.</small></div>
-        <div class="field"><label for="settings-dice-theme">TEMA DOS DADOS</label><select id="settings-dice-theme">${themeOptions.map(([id,label]) => `<option value="${id}" ${theme === id ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
-        <p class="settings-hint">Escolha entre os temas clássicos, Runas de Aethra e Numerais Élficos. A preferência fica salva neste dispositivo.</p>
-      </section>
-      <section class="settings-section settings-danger-section">
-        <div class="settings-section-heading"><h3>3. Conta</h3><small>Remova sua conta e os dados vinculados.</small></div>
-        <p class="modal-description">A exclusão remove seus personagens, sua participação nas campanhas e as campanhas que você criou. Esta ação não pode ser desfeita.</p>
-        <button class="button button-danger" type="button" data-action="delete-account">Excluir minha conta</button>
-        <small class="field-hint">Requer a função segura <code>delete-account</code> publicada em Supabase → Edge Functions.</small>
-      </section>
+    <div class="settings-modal-content settings-v24">
+      <div class="settings-modal-heading"><div><div class="modal-kicker">Preferências pessoais</div><h2>Configurações</h2></div><span class="tag">${state.user ? 'Conta conectada' : 'Preferências do navegador'}</span></div>
+      <div class="settings-layout">
+        <nav class="settings-sidebar" aria-label="Seções das configurações">${tabs.map(([id,label,icon])=>`<button type="button" class="settings-tab ${state.settingsTab===id?'active':''}" data-settings-tab="${id}" aria-current="${state.settingsTab===id?'page':'false'}"><span>${icon}</span>${label}</button>`).join('')}</nav>
+        <div class="settings-detail" id="settings-detail">${renderSettingsPanel(state.settingsTab, theme, Boolean(state.client))}</div>
+      </div>
       <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-modal">Fechar</button></div>
     </div>
   `, true);
   modalRoot.querySelector('.modal-card')?.classList.add('settings-modal-card');
 }
+
+async function reconnectSavedConnection() {
+  const saved = resolveConfig();
+  if (!saved.url || !saved.key) throw new Error('Não há uma configuração de Supabase válida neste navegador. Confira o arquivo config.js publicado.');
+  setConnection(false, 'Reconectando…');
+  const health = await fetch(`${saved.url.replace(/\/$/, '')}/auth/v1/health`, { headers: { apikey: saved.key } });
+  if (!health.ok) throw new Error(`Supabase respondeu com HTTP ${health.status}. Tente novamente quando a conexão estiver estável.`);
+  const existingId = state.activeCampaign?.id || null;
+  if (!state.client) initializeClient();
+  else bindAuthEvents();
+  if (!state.client) throw new Error('Não foi possível inicializar o cliente Supabase.');
+  const { data, error } = await state.client.auth.getSession();
+  if (error) throw error;
+  state.session = data.session;
+  state.user = data.session?.user || null;
+  if (state.user) {
+    await loadDashboard();
+    if (existingId) await openCampaign(existingId);
+    setConnection(true, 'Sala sincronizada');
+  } else {
+    setConnection(true, 'Supabase conectado');
+    render();
+  }
+  showToast('Conexão restabelecida.');
+  settingsModal('connection');
+}
+
 function createCharacterModal(characterId = null) {
   const existing = characterId ? state.characters.find(item => item.id === characterId) : null;
   const selectedClass = CLASS_OPTIONS.find(item => item.id === (existing?.class_key || 'guardiao')) || CLASS_OPTIONS[0];
@@ -653,14 +697,14 @@ function renderLanding() {
 
 function renderLibrary() {
   const books = [
-    ['book-open','Bestiário','Criaturas, monstros e chefes de Aethra.'],
-    ['users','NPCs','Personagens, histórias e relações do mundo.'],
-    ['shield','Classes','Habilidades, atributos e caminhos dos aventureiros.'],
-    ['castle','Reinos','Territórios, cidades e regiões de Aethra.'],
-    ['sparkles','Raças','Ancestralidades e povos do mundo.'],
-    ['scroll-text','Plataforma','Como criar personagens, campanhas e jogar.']
+    ['♜','Bestiário','32 criaturas e chefes, seus tamanhos, características e regiões prováveis.','bestiario-aethra-v2.4.0.pdf'],
+    ['♙','NPCs','12 personagens conhecidos de Aethra, suas funções, aparência e origem.','npcs-aethra-v2.4.0.pdf'],
+    ['⚔','Classes','As oito classes, seus pontos fortes, limitações e ancestralidades indicadas.','classes-aethra-v2.4.0.pdf'],
+    ['♜','Reinos','Os cinco grandes territórios, suas origens, lideranças e características.','reinos-aethra-v2.4.0.pdf'],
+    ['✧','Raças','As cinco ancestralidades disponíveis para os aventureiros.','racas-aethra-v2.4.0.pdf'],
+    ['▤','Plataforma','Manual ilustrado de acesso, campanhas, fichas, sessões e recursos.','manual-plataforma-aethra-v2.4.0.pdf']
   ];
-  app.innerHTML = `<section class="page-heading"><div class="eyebrow">Biblioteca de Aethra</div><h1>Conhecimento para a companhia</h1><p>Os livros digitais serão disponibilizados em PDF. Esta biblioteca será ampliada à medida que os volumes forem preparados.</p></section><section class="library-grid">${books.map(([icon,title,description])=>`<article class="library-card"><div class="library-icon">${title==='Bestiário'?'♜':title==='NPCs'?'♙':title==='Classes'?'⚔':title==='Reinos'?'♜':title==='Raças'?'✧':'▤'}</div><div><h2>${title}</h2><p>${description}</p><span class="tag tag-muted">Em preparação</span></div></article>`).join('')}</section><div class="notice">Os livros ainda não estão disponíveis para leitura. Nenhum link de PDF será mostrado até que o respectivo material esteja pronto.</div>`;
+  app.innerHTML = `<section class="page-heading"><div class="eyebrow">Biblioteca de Aethra</div><h1>Conhecimento para a companhia</h1><p>Consulte os volumes antes ou durante a aventura. Cada livro pode ser aberto em uma nova aba ou salvo em PDF.</p></section><section class="library-grid">${books.map(([icon,title,description,file])=>`<article class="library-card library-book-ready"><div class="library-icon">${icon}</div><div><h2>${title}</h2><p>${description}</p><a class="button button-primary button-small" href="./assets/library/${file}" target="_blank" rel="noopener">Abrir livro PDF</a></div></article>`).join('')}</section><div class="notice">Os volumes podem ser consultados sem sair da campanha. As informações narrativas reservadas do Mestre não fazem parte dos livros públicos.</div>`;
 }
 
 function renderDashboard() {
@@ -1081,7 +1125,7 @@ async function showFloatingDieRoll({ sides = 20, value, title = 'Rolagem de dado
   document.body.append(overlay);
   const selectedTheme = theme || localStorage.getItem('bpa.dice.theme.v1') || 'ixalan';
   try {
-    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.3.0');
+    const diceModule = await import('./assets/js/aethra-dice-3d.js?v=2.4.0');
     const rolledValue = Math.max(1, Math.min(Number(sides) || 20, Number(value) || 1));
     const visualDice = Number(sides) === 100
       ? [
@@ -1331,7 +1375,7 @@ function renderTargetedPromptPanel() {
 
 
 function maybeShowTargetedPromptPopup() {
-  if (!state.activeCampaign || !state.user) return;
+  if (!state.activeCampaign || !state.user || state.activeCampaign.status !== 'active') return;
   const existing = modalRoot.querySelector('.targeted-prompt-popup[data-prompt-id]');
   const floatingExisting = modalRoot.querySelector('.combat-floating-prompt .targeted-prompt-popup[data-prompt-id]');
   const existingPromptId = existing?.dataset.promptId || floatingExisting?.dataset.promptId || null;
@@ -1463,8 +1507,11 @@ function splitNarrativeSegments(text) {
 
 function maybeShowNarrativePopup() {
   const status=state.storyStatus;
-  if(!status?.started || !status.node || !state.activeCampaign) return;
+  if(!status?.started || !status.node || !state.activeCampaign || state.activeCampaign.status !== 'active') return;
+  if(state.combatStatus?.started && state.combatStatus?.status==='active') return;
   const narrative=status.narrative||{};
+  const pendingEvent=narrative.pending_event||{};
+  if(['open','active'].includes(pendingEvent.status)) return;
   const node=status.node;
   const stage=narrative.stage||'scene';
   const segments=splitNarrativeSegments(node.narration||'');
@@ -1493,12 +1540,13 @@ function maybeShowNarrativePopup() {
     const outcome=narrative.last_choice?.result_text;
     body=`<div class="notice">Todos terminaram de acompanhar esta parte da história.</div>${outcome?`<div class="story-outcome"><strong>Consequência da decisão anterior</strong><p>${esc(outcome)}</p></div>`:''}${isHost?`<div class="modal-actions"><button class="button button-primary" data-action="advance-story" ${active?'':'disabled'}>Continuar a aventura</button></div>`:'<div class="modal-actions"><span class="tag">Aguardando o anfitrião</span></div>'}`;
   } else if(stage==='chapter_complete'){
-    body=`<div class="story-complete"><div class="feature-icon">✦</div><h3>Capítulo concluído</h3><p>${esc(node.narration||'O capítulo foi encerrado. O progresso da companhia está salvo.')}</p><span class="tag tag-green">Progresso salvo</span></div>`;
+    body=`<div class="story-complete"><div class="feature-icon">✦</div><h3>Capítulo concluído</h3><p>${esc(node.narration||'O capítulo foi encerrado. O progresso da companhia está salvo.')}</p><span class="tag tag-green">Progresso salvo</span>${isHost?'<div class="modal-actions"><button class="button button-primary" data-action="start-next-chapter">Iniciar próximo capítulo</button></div>':'<p class="muted-copy">Aguardando o anfitrião iniciar o próximo capítulo.</p>'}</div>`;
   } else return;
-  const key=[state.activeCampaign.id,narrative.node_key,stage,segmentIndex,seg.ack_count,seg.segments_complete,status.vote_count,JSON.stringify(status.vote_counts||{}),tieKey(state.tieBreakStatus)].join(':');
-  if(state.lastStoryPopupKey===key) return;
-  state.lastStoryPopupKey=key;
+  const key=[state.activeCampaign.id,narrative.node_key,stage,segmentIndex,seg.ack_count,seg.segments_complete,status.vote_count,JSON.stringify(status.vote_counts||{}),tieKey(state.tieBreakStatus),pendingEvent.event_key||'none',pendingEvent.status||'none'].join(':');
+  if(state.lastStoryPopupKey!==key){ state.lastStoryPopupKey=key; state.masterPopupDismissed=false; }
+  if(state.masterPopupDismissed) return;
   openModal(`<div class="modal-kicker">Mestre Virtual · ${esc(node.location||'Aethra')}</div><h2>${esc(node.title||'A aventura continua')}</h2>${body}`,true);
+  modalRoot.querySelector('.modal-card')?.classList.add('master-story-modal');
 }
 function tieKey(tie){return tie?`${tie.tie_round||0}-${(tie.rolls||[]).length}-${tie.next_user_id||''}`:'none';}
 
@@ -1658,7 +1706,7 @@ function renderCampaignRoom() {
     <div class="campaign-room-top"><div><a href="#" class="dice-lab-link" data-action="back-dashboard">← Voltar para Campanha</a><div class="eyebrow">Área dedicada da campanha</div><h1>${esc(campaign.title)}</h1><p>${esc(campaign.code)} · ${paused?'Pausada':completed?'Concluída':'Em andamento'}</p></div><div class="campaign-room-top-actions"><button class="button button-outline button-small" data-action="copy-code">Copiar convite</button>${isHost?'<button class="button button-danger button-small" data-action="delete-campaign">Excluir campanha</button>':''}<button class="icon-button" type="button" data-action="settings" aria-label="Configurações">⚙</button></div></div>
     ${isHost?`<section class="host-control-surface"><div class="eyebrow">Área exclusiva do anfitrião</div><h2>Central da Sessão</h2><p>Pause, retome, encerre a sessão e cuide dos salvamentos da companhia.</p>${renderSessionPanel()}${renderCampaignControlPanel()}</section>`:''}
     ${renderCompanyRoster()}
-    <section class="panel campaign-adventure-panel"><div class="eyebrow">Campanha</div>${!storyStarted?`<h2>A companhia está reunida.</h2><p>${isHost?'Quando estiver pronto, inicie a aventura. O Mestre Virtual apresentará a história em etapas.':'Aguardando o anfitrião iniciar a aventura.'}</p>${isHost?`<button class="button button-primary button-large" data-action="start-story" ${paused||completed?'disabled':''}>✦ Iniciar Aventura</button>`:'<div class="notice">A aventura começará quando o anfitrião clicar em Iniciar Aventura.</div>'}`:`<h2>${esc(state.storyStatus?.narrative?.chapter_title||'A aventura está em andamento')}</h2><p>${esc(state.storyStatus?.node?.title||'O Mestre Virtual está conduzindo a companhia.')}</p><div class="campaign-adventure-actions">${combatActive?'<button class="button button-primary" data-action="open-combat-board">Abrir tabuleiro de combate</button>':''}<span class="tag ${paused?'tag-muted':'tag-green'}">${paused?'Sessão pausada':'Mestre Virtual ativo'}</span></div>`}</section>
+    <section class="panel campaign-adventure-panel"><div class="eyebrow">Campanha</div>${!storyStarted?`<h2>A companhia está reunida.</h2><p>${isHost?'Quando estiver pronto, inicie a aventura. O Mestre Virtual apresentará a história em etapas.':'Aguardando o anfitrião iniciar a aventura.'}</p>${isHost?`<button class="button button-primary button-large" data-action="start-story" ${paused||completed?'disabled':''}>✦ Iniciar Aventura</button>`:'<div class="notice">A aventura começará quando o anfitrião clicar em Iniciar Aventura.</div>'}`:`<h2>${esc(state.storyStatus?.narrative?.chapter_title||'A aventura está em andamento')}</h2><p>${esc(state.storyStatus?.node?.title||'O Mestre Virtual está conduzindo a companhia.')}</p><div class="campaign-adventure-actions">${combatActive?'<button class="button button-primary" data-action="open-combat-board">Abrir tabuleiro de combate</button>':''}<button class="button button-outline button-small" data-action="reopen-master-popup" ${paused||completed?'disabled':''}>Abrir Mestre Virtual</button><span class="tag ${paused?'tag-muted':'tag-green'}">${paused?'Sessão pausada':'Mestre Virtual ativo'}</span></div>`}</section>
     ${storyStarted && !combatActive ? renderExplorationPanel() : ''}
     ${combatActive?`<section class="panel combat-launch-panel"><div><div class="eyebrow">Combate em andamento</div><h2>O tabuleiro está pronto</h2><p>O tabuleiro compartilhado abre automaticamente para os integrantes. Se precisar, você pode abri-lo novamente.</p></div><button class="button button-primary" data-action="open-combat-board">Abrir tabuleiro</button></section>`:''}
     <details class="campaign-tools-details"><summary>Diário, missões e outras ferramentas</summary>${renderTargetedPromptPanel()}${renderQuestPanel()}${storyStarted?renderCombatPanel():''}</details>
@@ -1710,6 +1758,7 @@ async function fetchCampaignData(campaignId) {
   if (membersResult.error) throw membersResult.error;
   state.activeCampaign = campaignResult.data;
   state.members = membersResult.data || [];
+  if (state.activeCampaign.status !== 'active' && (modalRoot.querySelector('.master-story-modal, .targeted-prompt-popup, .map-proposal-popup') || modalRoot.classList.contains('combat-open'))) closeModal();
   await refreshLobbyStatus(campaignId);
   await refreshTargetedPrompts(campaignId);
   await refreshStoryStatus(campaignId);
@@ -1742,8 +1791,44 @@ async function refreshStoryStatus(campaignId) {
       if(!tie.error) state.tieBreakStatus=tie.data;
     }
   }
+
+  // O anfitrião ativa eventos narrativos armazenados no banco somente depois
+  // que todos confirmaram a leitura do segmento. Os detalhes privados do evento
+  // nunca são enviados ao navegador; a RPC devolve apenas o estado público.
+  const isHost=state.activeCampaign?.created_by===state.user?.id;
+  const canActivate=isHost && state.activeCampaign?.status==='active' &&
+    state.storyStatus?.started && state.storySegmentStatus?.segments_complete &&
+    state.storyStatus?.node?.node_key && !state.storyEventActivationBusy;
+  if(canActivate){
+    state.storyEventActivationBusy=true;
+    try{
+      const activation=await state.client.rpc('bpa_v24_activate_story_node_event',{p_campaign_id:campaignId});
+      if(activation.error){
+        console.warn('Evento narrativo preparado:',activation.error);
+      } else if(activation.data?.pending_event){
+        const pending=activation.data.pending_event;
+        state.storyStatus.narrative={...(state.storyStatus.narrative||{}),pending_event:pending};
+        if(['open','active'].includes(pending.status)){
+          // Suspende a janela narrativa enquanto o evento específico está em curso.
+          if(modalRoot.querySelector('.master-story-modal')){
+            modalRoot.classList.remove('open','combat-open');
+            modalRoot.innerHTML=''; document.body.style.overflow='';
+          }
+          if(pending.type==='prompt'){
+            await refreshTargetedPrompts(campaignId);
+            state.lastTargetedPopupKey=null;
+            maybeShowTargetedPromptPopup();
+          } else if(pending.type==='combat') {
+            state.lastCombatModalKey=null;
+            await refreshCombatStatus(campaignId);
+          }
+        }
+      }
+    } finally { state.storyEventActivationBusy=false; }
+  }
   maybeShowNarrativePopup();
 }
+
 async function refreshQuestStatus(campaignId) {
   state.questStatus = null;
   state.questError = null;
@@ -1785,7 +1870,7 @@ async function subscribeCampaign(campaignId) {
       try { await fetchCampaignData(campaignId); } catch (error) { console.error(error); }
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bpa_campaign_combat_events_v15', filter: `campaign_id=eq.${campaignId}` }, async () => {
-      try { await refreshCombatStatus(campaignId); render(); } catch (error) { console.error(error); }
+      try { await refreshCombatStatus(campaignId); await refreshStoryStatus(campaignId); render(); } catch (error) { console.error(error); }
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'bpa_campaign_quests_v18', filter: `campaign_id=eq.${campaignId}` }, async () => {
       try { await refreshQuestStatus(campaignId); render(); } catch (error) { console.error(error); }
@@ -1794,7 +1879,7 @@ async function subscribeCampaign(campaignId) {
       try { await refreshQuestStatus(campaignId); render(); } catch (error) { console.error(error); }
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'bpa_campaign_prompts_v21', filter: `campaign_id=eq.${campaignId}` }, async () => {
-      try { await refreshTargetedPrompts(campaignId); render(); maybeShowTargetedPromptPopup(); } catch (error) { console.error(error); }
+      try { await refreshTargetedPrompts(campaignId); await refreshStoryStatus(campaignId); render(); maybeShowTargetedPromptPopup(); } catch (error) { console.error(error); }
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'bpa_campaign_sessions_v19', filter: `campaign_id=eq.${campaignId}` }, async () => {
       try { await refreshSessionStatus(campaignId); render(); } catch (error) { console.error(error); }
@@ -2245,9 +2330,10 @@ async function runStoryAction(rpcName, args, successMessage) {
   if (!state.activeCampaign) throw new Error('Abra uma campanha primeiro.');
   const result = await state.client.rpc(rpcName, args);
   if (result.error) throw result.error;
-  if (result.data?.story) state.storyStatus = result.data.story;
-  else if (result.data?.started !== undefined) state.storyStatus = result.data;
-  else await refreshStoryStatus(state.activeCampaign.id);
+  // Recarrega o snapshot completo após cada voto/avanço; isso busca a cena,
+  // contagens, confirmações de leitura e desempate já confirmados pelo banco.
+  await fetchCampaignData(state.activeCampaign.id);
+  if (state.storyError) throw new Error(state.storyError.message || 'Não foi possível atualizar a etapa da história.');
   render();
   if (successMessage) showToast(successMessage);
   return result.data;
@@ -2259,6 +2345,7 @@ async function handleAction(action, button) {
     case 'auth-register': authModal('register'); break;
     case 'top-register': authModal('register'); break;
     case 'settings': settingsModal(); break;
+    case 'settings-reconnect': await reconnectSavedConnection(); break;
     case 'navigate-home': state.page='home'; if(state.activeCampaign) await leaveActiveView(); else render(); break;
     case 'navigate-library': state.page='library'; if(state.activeCampaign) await leaveActiveView(); else render(); break;
     case 'navigate-campaigns': state.page='campaigns'; if(state.activeCampaign) await leaveActiveView(); else if(state.user) await loadDashboard(); else {render(); authModal('login');} break;
@@ -2301,7 +2388,7 @@ async function handleAction(action, button) {
     case 'delete-lobby-character': { if(!window.confirm('Excluir esta ficha? Ela será removida da sala de espera e não poderá ser recuperada.')) break; const {error}=await state.client.rpc('bpa_v22_delete_lobby_character',{p_campaign_id:state.activeCampaign.id,p_character_id:button.dataset.id}); if(error) throw error; await loadDashboard(); await fetchCampaignData(state.activeCampaign.id); showToast('Ficha excluída da sala de espera.'); break; }
     case 'lobby-start-campaign': { const {data,error}=await state.client.rpc('bpa_v21_start_campaign',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await fetchCampaignData(state.activeCampaign.id); showToast('Sala da companhia iniciada. O anfitrião pode clicar em Iniciar Aventura quando desejar.'); break; }
     case 'session-pause': { const {data,error}=await state.client.rpc('bpa_v19_control_session',{p_campaign_id:state.activeCampaign.id,p_action:'pause',p_summary:''}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão pausada com o progresso preservado.'); break; }
-    case 'session-resume': { const {data,error}=await state.client.rpc('bpa_v19_control_session',{p_campaign_id:state.activeCampaign.id,p_action:'resume',p_summary:''}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão retomada.'); break; }
+    case 'session-resume': { const {data,error}=await state.client.rpc('bpa_v19_control_session',{p_campaign_id:state.activeCampaign.id,p_action:'resume',p_summary:''}); if(error) throw error; state.sessionStatus=data; state.masterPopupDismissed=false; state.lastStoryPopupKey=null; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão retomada.'); break; }
     case 'session-end': { if(!window.confirm('Encerrar esta sessão? A campanha continuará salva e poderá receber uma nova sessão.')) break; const {data,error}=await state.client.rpc('bpa_v19_control_session',{p_campaign_id:state.activeCampaign.id,p_action:'end',p_summary:''}); if(error) throw error; state.sessionStatus=data; await fetchCampaignData(state.activeCampaign.id); showToast('Sessão encerrada. A campanha permanece salva.'); break; }
     case 'session-ready': { const {data,error}=await state.client.rpc('bpa_v19_set_ready',{p_campaign_id:state.activeCampaign.id,p_ready:button.dataset.ready==='true'}); if(error) throw error; state.sessionStatus=data; render(); showToast(button.dataset.ready==='true'?'Prontidão registrada.':'Prontidão removida.'); break; }
     case 'prompt-create': openPromptCreateModal(); break;
@@ -2317,7 +2404,9 @@ async function handleAction(action, button) {
     case 'campaign-restore-backup': await restoreCampaignBackup(button.dataset.backupId); break;
     case 'campaign-complete': await setCampaignCompletion('complete'); break;
     case 'campaign-reopen': await setCampaignCompletion('reopen'); break;
-    case 'start-story': { const {error}=await state.client.rpc('bpa_v22_start_adventure',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await fetchCampaignData(state.activeCampaign.id); showToast('A aventura começou. Acompanhem a primeira parte da narrativa.'); break; }
+    case 'reopen-master-popup': { state.masterPopupDismissed=false; state.lastStoryPopupKey=null; await refreshStoryStatus(state.activeCampaign.id); break; }
+    case 'start-story': { const {error}=await state.client.rpc('bpa_v22_start_adventure',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; state.masterPopupDismissed=false; state.lastStoryPopupKey=null; await fetchCampaignData(state.activeCampaign.id); showToast('A aventura começou. Acompanhem a primeira parte da narrativa.'); break; }
+    case 'start-next-chapter': { const {data,error}=await state.client.rpc('bpa_v24_start_next_chapter',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; state.masterPopupDismissed=false; state.lastStoryPopupKey=null; await fetchCampaignData(state.activeCampaign.id); showToast(data?.message || 'O próximo capítulo começou.'); break; }
     case 'story-segment-ack': { const {error}=await state.client.rpc('bpa_v22_ack_story_segment',{p_campaign_id:state.activeCampaign.id,p_segment_index:Number(button.dataset.segmentIndex),p_segment_count:Number(button.dataset.segmentCount)}); if(error) throw error; await refreshStoryStatus(state.activeCampaign.id); break; }
     case 'story-segment-skip': { const {error}=await state.client.rpc('bpa_v22_host_skip_story_segment',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await refreshStoryStatus(state.activeCampaign.id); showToast('O anfitrião avançou a leitura da narrativa.'); break; }
     case 'story-tiebreak-roll': { const {data,error}=await state.client.rpc('bpa_v22_record_tiebreak_roll',{p_campaign_id:state.activeCampaign.id}); if(error) throw error; await fetchCampaignData(state.activeCampaign.id); await showPromptDiceResult(data.roll,{die_sides:20,difficulty:1,purpose:'tie',prompt:'Seu resultado será comparado aos demais jogadores para decidir o caminho da companhia.'}); if(data.status==='resolved') showToast(`Desempate concluído: ${data.maximum} no D20. A opção do jogador vencedor será seguida.`); else if(data.status==='reroll') showToast('Empate no maior resultado. Somente os jogadores empatados rolarão novamente.'); else showToast(`Você rolou ${data.roll} no D20. Aguarde os próximos jogadores.`); break; }
@@ -2380,7 +2469,7 @@ app.addEventListener('click', async event => {
   if (target.dataset.action === 'auth-login' || target.dataset.action === 'auth-register' || target.dataset.action === 'settings' || target.dataset.action === 'close-modal') {
     await handleAction(target.dataset.action, target); return;
   }
-  if (!state.client && !['settings','check-connection'].includes(target.dataset.action)) {
+  if (!state.client && !['settings','check-connection','settings-reconnect'].includes(target.dataset.action)) {
     settingsModal(); showToast('Configure a conexão com o Supabase primeiro.'); return;
   }
   if (state.busy) return;
@@ -2407,6 +2496,7 @@ modalRoot.addEventListener('click', async event => {
   const actionTarget = event.target.closest('[data-action], [data-character-class], [data-attribute-change]');
   if (!actionTarget) return;
   event.preventDefault();
+  if (actionTarget.hasAttribute('data-settings-tab')) { settingsModal(actionTarget.dataset.settingsTab); return; }
   const action = actionTarget.dataset.action;
   if (actionTarget.hasAttribute('data-character-class')) {
     const classKey = actionTarget.dataset.characterClass;
@@ -2426,7 +2516,7 @@ modalRoot.addEventListener('click', async event => {
     }
     return;
   }
-  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','map-proposal-vote','map-proposal-host-tie','story-segment-ack','story-segment-skip','story-tiebreak-roll','open-combat-board','combat-open-inventory','combat-help','combat-help-respond','combat-help-dismiss','dismiss-targeted-popup','dismiss-combat-help-popup','delete-lobby-character','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-choice','npc-reopen','npc-master-notes','start-combat','visit-shop','shop-sell','forge-craft','forge-upgrade','campaign-export-backup','campaign-restore-backup','story-vote','story-host-tie','resolve-story-vote','advance-story','start-story','combat-open-inventory','combat-help','combat-help-respond','lobby-ready','assign-lobby-character','lobby-start-campaign','prompt-create','prompt-vote','prompt-roll-open','prompt-roll','check-connection','delete-account','session-start','session-pause','session-resume','session-end','session-ready','session-note','campaign-create-backup','campaign-backups','campaign-complete','campaign-reopen'].includes(action)) {
+  if (['character-adventure','adventure-tab','back-character-sheet','open-xp-award','unlock-ability','toggle-equipment','use-consumable','sell-item','roll-check','open-map-point','map-proposal-vote','map-proposal-host-tie','story-segment-ack','story-segment-skip','story-tiebreak-roll','open-combat-board','combat-open-inventory','combat-help','combat-help-respond','combat-help-dismiss','dismiss-targeted-popup','dismiss-combat-help-popup','delete-lobby-character','select-exploration-map','set-exploration-map','explore-point','search-exploration-area','npc-talk','npc-choice','npc-reopen','npc-master-notes','start-combat','visit-shop','shop-sell','forge-craft','forge-upgrade','campaign-export-backup','campaign-restore-backup','story-vote','story-host-tie','resolve-story-vote','advance-story','start-story','start-next-chapter','reopen-master-popup','combat-open-inventory','combat-help','combat-help-respond','lobby-ready','assign-lobby-character','lobby-start-campaign','prompt-create','prompt-vote','prompt-roll-open','prompt-roll','check-connection','settings-reconnect','delete-account','session-start','session-pause','session-resume','session-end','session-ready','session-note','campaign-create-backup','campaign-backups','campaign-complete','campaign-reopen'].includes(action)) {
     if (state.busy) return;
     state.busy = true;
     try { await handleAction(action, actionTarget); } catch (error) { console.error(error); showToast(error.message || 'Não foi possível concluir a operação.', 'error'); }
@@ -2446,6 +2536,13 @@ modalRoot.addEventListener('click', async event => {
 modalRoot.addEventListener('change', async event => {
   if (event.target?.id === 'settings-dice-theme') {
     localStorage.setItem('bpa.dice.theme.v1', event.target.value);
+    const preview = modalRoot.querySelector('.settings-dice-preview');
+    if (preview) {
+      preview.dataset.theme = event.target.value;
+      const labels = {ixalan:'Ixalan bronze',aethra:'Ouro de Aethra',obsidian:'Obsidiana',glacial:'Prata glacial',runes:'Runas de Aethra',elvish:'Numerais Élficos'};
+      const label = preview.querySelector('.settings-dice-preview-heading small');
+      if (label) label.textContent = labels[event.target.value] || 'Tema selecionado';
+    }
     showToast('Tema dos dados salvo neste dispositivo.');
     return;
   }

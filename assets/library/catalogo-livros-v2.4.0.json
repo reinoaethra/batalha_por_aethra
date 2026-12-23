@@ -1,0 +1,45 @@
+{
+  "books": [
+    {
+      "file": "bestiario-aethra-v2.4.0.pdf",
+      "title": "Bestiário de Aethra",
+      "pages": 33,
+      "entries": 32
+    },
+    {
+      "file": "npcs-aethra-v2.4.0.pdf",
+      "title": "NPCs de Aethra",
+      "pages": 13,
+      "entries": 12
+    },
+    {
+      "file": "classes-aethra-v2.4.0.pdf",
+      "title": "Classes de Aethra",
+      "pages": 9,
+      "entries": 8
+    },
+    {
+      "file": "reinos-aethra-v2.4.0.pdf",
+      "title": "Os Cinco Reinos de Aethra",
+      "pages": 6,
+      "entries": 5
+    },
+    {
+      "file": "racas-aethra-v2.4.0.pdf",
+      "title": "Raças de Aethra",
+      "pages": 6,
+      "entries": 5
+    },
+    {
+      "file": "manual-plataforma-aethra-v2.4.0.pdf",
+      "title": "Manual da Plataforma",
+      "pages": 23,
+      "entries": 22
+    }
+  ],
+  "notes": [
+    "NPCs: apenas informações públicas; não foram incluídos segredos ou notas privadas do Mestre.",
+    "Alturas de NPCs são estimativas por espécie, pois o catálogo público não registra altura exata.",
+    "Reinos: nomes e lideranças foram propostos editorialmente para completar a primeira edição; podem ser ajustados pelo autor."
+  ]
+}
